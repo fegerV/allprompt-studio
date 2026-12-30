@@ -1,6 +1,6 @@
 # Skills и официальные гайды, использованные в AllPrompt Studio
 
-Документ фиксирует, какие материалы по промптингу были найдены для новых моделей и как они превращены в профили AllPrompt Studio. Профили в `lib/model-guides.mjs` — самостоятельные системные инструкции для Gemma 4, а не копии чужих skills. Ссылки ведут на исходники, по которым сверялись формат, синтаксис и ограничения.
+Документ фиксирует, какие материалы по промптингу были найдены для новых моделей и как они превращены в профили AllPrompt Studio. Профили в `lib/model-guides.mjs` — самостоятельные системные инструкции для выбранной модели-промптографа, а не копии чужих skills. Ссылки ведут на исходники, по которым сверялись формат, синтаксис и ограничения. Результаты повторного аудита 31.12.2026 и незакрытые пробелы — в [docs/AUDIT.md](AUDIT.md).
 
 ## Как отбирались источники
 
@@ -14,7 +14,7 @@
 
 ### MiniMax H3 Image
 
-**Режимы:** `create` (текст → изображение), `edit` (1–4 референса). **Язык:** английский; текст в кадре сохраняет оригинал.
+**Режимы:** `create` (текст → изображение), `edit` (в приложении 1–4 референса; официально H3 Image принимает до 16). **Язык:** английский; текст в кадре сохраняет оригинал.
 
 **Что использовано:**
 
@@ -26,7 +26,9 @@
 - Сначала назначение и компоновка, затем субъекты, их связи, свет, материалы и точный текст. Количество, позиции, лево/право, передний/задний план, контакт между людьми и объектами — явно.
 - Плотные плакаты и инфографика: сначала регионы и сетка (строки × столбцы), потом наполнение. Каждый требуемый текст цитируется дословно.
 - В редактировании: входные изображения — `<Picture 1>`, `<Picture 2>`, …; сохраняемые сущности получают `<Subject N>`; итог описывается как готовый кадр, а не как список команд. Один связный абзац: определения источников → обзор цели и связей → изменения и новые детали.
+- Явные исключения пользователя сохраняются как требования, даже если negative-поля нет; в многораундовой правке ставится одна ясная цель на раунд. Если исходного содержимого не остаётся и ни один референс не передаёт свойство, определения источников опускаются и промпт начинается с «The target image».
 - NAG не является negative prompt внутри текста; при необходимости включается в рантайме.
+- Официальный API по умолчанию расширяет T2I-промпты, а edit-промпты — всегда; локальные веса читают текст как есть. Для точного авторского текста отключайте расширение в API (где доступно) или работайте локально.
 
 ### FLUX 3 Image Klein
 
@@ -53,12 +55,13 @@
 
 - [FLUX.1 dev Prompt Guide](https://github.com/SceneWorks/SceneWorks/blob/387d32f4170e24724d88b2435708bd843660f2d7/apps/web/public/prompt-guides/flux-dev.md): natural-language captions, порядок «subject + setting + visual details + style + composition + lighting + text», guidance по умолчанию ~3.5, около 28 шагов, NAG отдельно.
 - [Официальная карта модели FLUX.1 dev](https://huggingface.co/black-forest-labs/FLUX.1-dev).
+- [Официальный skill Black Forest Labs → `flux-image-best-practices`](https://github.com/black-forest-labs/skills/tree/main/skills/flux-image-best-practices): универсальные правила FLUX — positive-only, subject-first, длина 30–80 слов, важность порядка слов, свет, HEX и типографика. В `flux1-models.md` самого skill нет отдельной секции FLUX.1 dev, поэтому guide SceneWorks остаётся основным для dev-варианта.
 
 **Что вошло в профиль:**
 
-- Плотный естественный абзац на английском вместо списка тегов: сначала носитель или тип изображения, затем субъект и действие, среда, свет, камера и композиция, материалы, палитра и точный текст.
+- Естественный абзац на английском, обычно 30–80 слов, вместо списка тегов: сначала субъект и действие, затем среда, стиль/носитель, свет, камера и композиция, материалы, палитра и точный текст. Если стиль сам определяет изображение (ризограф, гуашь), носитель можно назвать первым, но главное — не откладывать субъект в конец.
 - Guidance — встроенная настройка FLUX.1 dev (обычно 3.5); NAG при необходимости включается отдельно. Negative-prompt поля нет, поэтому ограничения формулируются положительно.
-- Точные надписи — в двойных кавычках, с местом, шрифтом и цветом. В промпт не добавляются параметры, seed, шаги и пиксельные размеры.
+- Точные надписи — в двойных кавычках, с местом, шрифтом и цветом; в типографической сцене текст выносится ближе к началу, иначе — после визуального описания. HEX используется только для точных цветов, с названием цвета и привязкой к объекту; палитра ограничивается. В промпт не добавляются параметры, seed, шаги и пиксельные размеры.
 - **Решение AllPrompt Studio:** только текст в изображение. У FLUX.1 dev нет режима инструкционного редактирования по референсам; для правок пользователь выбирает FLUX.2 klein или FLUX 3 Image Klein.
 
 ### FLUX.2 klein
@@ -69,16 +72,18 @@
 
 - [BFL Knowledge Base: FLUX.2 klein](https://help.bfl.ai/articles/7592221790-how-do-i-generate-quickly-with-flux-2-klein): нарративный промпт вместо списков, детали света/композиции/стиля, отсутствие автоматического апскейла промпта, текст в изображение и редактирование, до 4 референсов, точные hex-цвета, разрешение 64–4MP кратно 16, варианты 4B/9B.
 - [BFL docs: FLUX.2 Image Editing](https://docs.bfl.ai/flux_2/flux2_image_editing): общий контракт редактирования, ссылки на референсы и режим `[klein]` для правок.
+- [Официальный skill Black Forest Labs → `flux-image-best-practices`](https://github.com/black-forest-labs/skills/tree/main/skills/flux-image-best-practices): `[klein]` — narrative prose, 40–70 слов, front-load субъекта, акцент на свете, до 4 референсов; общие правила i2i/multi-reference (роли, согласование света, явные пространственные связи).
 - [SceneWorks → FLUX.2 klein 9B Prompt Guide](https://github.com/SceneWorks/SceneWorks/blob/23a9cccd57429da31cbca5b54b4fb6d0ac862341/apps/web/public/prompt-guides/flux2-klein.md): 4-step distilled, Qwen3-энкодер, natural language, отсутствие negative prompt, NAG отдельно, роли референсов.
 - [WAS → FLUX.2 Klein Edit Instruction](https://github.com/WASasquatch/was-node-suite-comfyui/blob/f1bd1a35e1ca125a5337d70d65970ec7b9bdb2f0/modules/data/system_prompts/FLUX/FLUX.2%20Klein%20Edit%20Instruction.md): инструкция в 1–3 предложения, `image 1`–`image 4`, шаблоны «Turn / Replace / Add / Change», явное сохранение и конечное состояние.
 - Карты моделей: [FLUX.2-klein-9B](https://huggingface.co/black-forest-labs/FLUX.2-klein-9B), [9B-KV](https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-kv), [4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B).
 
 **Что вошло в профиль:**
 
-- Создание: связный английский нарратив без тегов и пустых quality-бустеров. Сцена → свет → оптика → стиль → текст; точные цвета `#RRGGBB`, строки в двойных кавычках.
-- Правка: 1–3 предложения, а не описание всего кадра заново. У референсов есть роли: источник (`image 1`), внешность, одежда, объект, фон, стиль. Указываются конечное состояние и то, что должно остаться неизменным.
+- Создание: связный английский нарратив обычно на 40–70 слов, без тегов и пустых quality-бустеров. Впереди — субъект и действие; затем среда, свет, оптика, стиль и текст; точные цвета `#RRGGBB` с названием и объектом, строки в двойных кавычках.
+- Правка: 1–3 предложения как описание целевого изображения и его конечного состояния, а не только голая команда. У референсов есть роли: источник (`image 1`), внешность, одежда, объект, фон, стиль. При сборке из нескольких изображений явно задаются источник каждого элемента, его место/глубина и единое направление света; у нескольких персонажей есть привязка к номеру изображения и лево/право.
 - Ограничение цели: `create` — 0 референсов, `edit` — 1–4. Это соответствует лимиту klein; общая документация FLUX.2 упоминает больше референсов для других вариантов.
 - **Решение AllPrompt Studio:** существующий профиль `flux-2` переименован в FLUX.2 klein, ID сохранён. Старый общий гайд заменён на отдельные гайды для создания и редактирования. 4-step distilled и guidance 1.0 (для distilled-вариантов) остаются настройками рантайма и не попадают в текст промпта.
+- **О редактировании:** официальный skill BFL и API-примеры допускают прямые инструкции («Change…», «Add…»), а SceneWorks для локального `Flux2KleinEdit` отдельно предупреждает, что prompt должен описывать целевое изображение, а не быть командой. Профиль AllPrompt следует второму варианту как более безопасному для локального ComfyUI, сохраняя прямые глаголы изменения только вместе с описанием результата.
 
 ### Qwen Image 2.1 Turbo
 
@@ -86,8 +91,8 @@
 
 **Что использовано:**
 
-- Skill [0c0/qwen-image2.1-prompt-writing-skill](https://github.com/0c0/qwen-image2.1-prompt-writing-skill): t2i-восемь шагов, edit-шесть правил, references по композиции, свету и тексту.
-- [Alibaba Model Studio: Qwen Image generation and editing API reference](https://help.aliyun.cn/zh/model-studio/qwen-image-generation-and-editing-api-reference).
+- Skill [0c0/qwen-image2.1-prompt-writing-skill](https://github.com/0c0/qwen-image2.1-prompt-writing-skill) (v1.8.0): t2i-восемь шагов, edit-шесть правил, references по композиции, свету и тексту; лицензия репозитория не указана, поэтому текст skill не копируется и не адаптируется дословно.
+- [Alibaba Model Studio: Qwen Image generation and editing API reference](https://www.alibabacloud.com/help/en/model-studio/qwen-image-generation-and-editing-api-reference) и [Qwen-Image-2.1 model card](https://huggingface.co/Qwen/Qwen-Image-2.1).
 - [SceneWorks → `qwen-image-2-1-turbo.md`](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/qwen-image-2-1-turbo.md).
 
 **Что вошло в профиль:**
@@ -95,38 +100,41 @@
 - Для генерации: один длинный английский абзац, обычно 18–22 предложения и 380–500 слов. Открывающая фраза, 8–14 пространственных ориентиров, свет отдельным предложением, итоговая фраза. Числа, позиции, материалы, цветовые зоны и форма действия задаются явно.
 - В редактировании: решительная инструкция оператора; первый референс — холст и личность; при нескольких референсах используются `<image1>`, `<image2>`, …; при одном — «the image». Личность берётся из референса, а не переописывается по чертам лица.
 - В текст промпта не включаются пропорции, разрешение и пиксели: их задаёт рантайм/первый референс. Negative prompt при CFG=1 пустой, поэтому отдельного поля нет.
+- Язык новых надписей решается отдельно от языка инструкции: если пользователь не дал текст/язык — берётся доминирующий язык текста исходного изображения, а при его отсутствии язык брифа; каждая строка в кавычках моноязычна, если двуязычный дизайн не заказан. В групповых сценах профиль следует A/B-наблюдениям 0c0: не делать одного человека одновременно первым субъектом и самым длинным описанием, использовать равные по длине описания и общую физическую опору; для точного числа людей перечислять каждого. При явном запросе прозрачности добавляется «transparent background, alpha channel» — RGBA является официальной возможностью модели.
 - **Решение AllPrompt Studio:** официальный Prompt Enhancer возвращает JSON `rewritten_prompt` + `wh_ratio` / `ratio_follow`. Мы не воспроизводим этот JSON-конверт, потому что AllPrompt Studio задаёт соотношение сторон отдельно, а целевые API обычно принимают готовый текст промпта. В профиль перенесены правила письма PE, а не его транспортный формат.
+- **Ограничения и рантайм:** официальный API Qwen 2.1 принимает 1–10 референсов и до 4500 токенов промпта; в приложении лимит 4. `prompt_extend` в Alibaba Model Studio по умолчанию включён — для точного авторского промпта его следует отключать. Для edit холст следует `image 1`, а не выбранному в интерфейсе соотношению сторон; это остаётся продуктовым ограничением.
 
-### Z-Image (Turbo / Edit)
+### Z-Image-Turbo
 
-**Режимы:** `create` (Z-Image-Turbo), `edit` (Z-Image-Edit, 1–4 референса). **Язык:** любой; естественные описания, двуязычный текст.
-
-**Что использовано:**
-
-- Skill [lierkiller/zimage-prompt-skill](https://github.com/lierkiller/zimage-prompt-skill) (ветка `master`): шестичастная структура, естественные предложения вместо Danbooru-тегов, двуязычные примеры.
-- [Tongyi-MAI/Z-Image-Turbo model card](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) и официальный prompt enhancer.
-- [SceneWorks → `z-image-turbo.md`](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/z-image-turbo.md) и [`z-image-edit.md`](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/z-image-edit.md).
-
-**Что вошло в профиль:**
-
-- Генерация: субъект → действие → среда → важные детали → стиль → камера/композиция → свет → требования к тексту. Длинное конкретное описание, без «лучшее качество» и без negative prompt.
-- Правка: сначала сохраняемое, затем действие, детали замены, стиль и ограничения композиции/света. Точный новый текст — в кавычках и с указанием места.
-
-### Krea 2 (Krea Edit / Identity Edit)
-
-**Режимы:** `create`, `edit` (1–4 референса). **Язык:** любой.
+**Режимы:** только `create` (текст → изображение, 0 референсов). **Язык:** английский; текст в кадре сохраняет оригинал, модель поддерживает китайский и английский текст. **Без negative prompt.**
 
 **Что использовано:**
 
-- [SceneWorks → `krea-2.md`](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/krea-2.md): natural-language prompt, краткость и точность, CFG-free Turbo, влияние длины.
-- Skill [artokun/comfyui-mcp → `krea2-identity-edit`](https://github.com/artokun/comfyui-mcp/tree/main/plugin/skills/krea2-identity-edit): порядок референсов, сохранение лица/волос/позы/фона, локальная замена одежды.
-- [Krea 2 на Hugging Face](https://huggingface.co/krea) и [технический отчёт](https://www.krea.ai/blog/krea-2-technical-report).
+- [Tongyi-MAI/Z-Image](https://github.com/Tongyi-MAI/Z-Image), [Z-Image-Turbo model card](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo), [официальный prompt enhancer](https://huggingface.co/spaces/Tongyi-MAI/Z-Image-Turbo/blob/main/pe.py).
+- [Alibaba Model Studio: Z-Image API reference](https://www.alibabacloud.com/help/en/model-studio/z-image-api-reference): лимит 800 символов, языки Chinese/English, `prompt_extend` по умолчанию `false`, собственные ограничения размеров.
+- [SceneWorks → `z-image-turbo.md`](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/z-image-turbo.md) и Skill [lierkiller/zimage-prompt-skill](https://github.com/lierkiller/zimage-prompt-skill) (шесть блоков, замена тегов предложениями; лицензия репозитория не указана, поэтому текст skill не копируется).
 
 **Что вошло в профиль:**
 
-- Естественное описание: субъект, сцена, композиция, камера, эстетика/стиль. Не раздувать промпт повторами и синонимами; сохранять конкретные спецификации.
-- В редактировании: первый референс — субъект, который должен выжить (лицо, волосы, тело, поза); второй — одежда или объект для переноса. Роли не переставлять. Для обычных правок (фон, свет, объект) — общее редактирование с явными «меняем»/«сохраняем».
-- Identity Edit не позиционируется как универсальный редактор: смена фона, возраста, выражения и удаление объектов — не его профильная задача; в таких случаях профиль пишет общую инструкционную правку.
+- Генерация: субъект → действие → среда → важные детали → стиль → камера/композиция → свет → текст. Английский промпт 80–130 слов; для Model Studio — не более 800 символов. Официальный PE для сложных/информационных задач сначала решает логику и факты, затем описывает готовый кадр; метафоры и quality-теги вроде «8K» не используются.
+- Danbooru-теги из брифа переводятся в описательные фразы. Aspect ratio, разрешение и negative prompt в текст не добавляются.
+- **Z-Image-Edit в профиль не входит:** на 31.12.2026 официальный model zoo помечает его как «To be released», публичной карточки весов на Hugging Face нет. Профиль остаётся только `create`; SceneWorks-гайд `z-image-edit.md` не используется как источник для доступной функции.
+
+### Krea 2 (Turbo/Raw; community Krea2Edit)
+
+**Режимы:** `create`; `edit` — community Krea2Edit, 1–2 референса. **Язык:** любой; для промпта рекомендуется английский. Turbo CFG-free; Raw использует CFG.
+
+**Что использовано:**
+
+- Официальный репозиторий [krea-ai/krea-2](https://github.com/krea-ai/krea-2): [docs/prompting.md](https://github.com/krea-ai/krea-2/blob/main/docs/prompting.md), [docs/expansion.txt](https://github.com/krea-ai/krea-2/blob/main/docs/expansion.txt), [README](https://github.com/krea-ai/krea-2/blob/main/README.md), [технический отчёт](https://www.krea.ai/blog/krea-2-technical-report) и [API overview](https://www.krea.ai/docs/developers/krea-2/overview).
+- [SceneWorks → `krea-2.md`](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/krea-2.md), [rakshazi/krea2-prompting](https://github.com/rakshazi/krea2-prompting) (наблюдения по Turbo/тексту/референсам), [artokun/comfyui-mcp → `krea2-identity-edit`](https://github.com/artokun/comfyui-mcp/tree/main/plugin/skills/krea2-identity-edit) и community-проект [lbouaraba/comfyui-krea2edit](https://github.com/lbouaraba/comfyui-krea2edit) (Identity Edit V2 и General Edit V2).
+
+**Что вошло в профиль:**
+
+- Создание: natural-language промпт; длинные детальные описания дают лучший результат, 35–100 слов достаточно для простой сцены. Субъект и главное — в начало; свет, камера/оптика, материал, палитра и стиль — дальше. Запрещены пустые quality-слова и выдуманные детали, не поддержанные брифом; medium и один–два абзаца сохраняются.
+- Текст: цитаты в двойных кавычках, короткие плоские надписи перед камерой; для длинного текста/сложных экранов профиль советует сверстать текст отдельно. Учитывается склонность Krea дублировать неучтённые объекты.
+- **Официального instruction-редактирования у Krea 2 нет** — это отдельная Krea 3. Режим `edit` опирается на community Krea2Edit (ComfyUI/LoRA): не более двух референсов. Для outfit swap/identity image 1 — субъект, image 2 — одежда/объект; для person-into-scene порядок может быть image 1 = сцена, image 2 = человек. General Edit: image 1 — редактируемое изображение, image 2 необязателен. Порядок задаёт установленный workflow.
+- Turbo CFG-free (ComfyUI CFG 1.0), негативные формулировки слабы; Raw и CFG 3–4 в community-правке могут использовать короткий negative prompt в рантайме, но профиль возвращает только положительный промпт. Официальный style transfer Krea 2 (до 10 style-референсов) отдельной задачей приложения не оформлен.
 
 ### Boogu Image Turbo / Edit-Turbo
 
@@ -158,7 +166,7 @@
 **Что вошло в профиль:**
 
 - Плотный структурированный промпт: открытие, зоны/раскладка, субъекты и текст, среда/свет, финальный итог. Точный текст — в одинарных кавычках.
-- Ориентир по длине адаптирован: профиль просит развёрнутое описание примерно на 400–800 знаков для плотных дизайнов и разрешает короче для простых сцен.
+- Ориентир по длине: английский вариант — примерно 180–320 слов; китайский — 400–800 китайских знаков (по официальному skill и его выборке из 271 промпта). Профиль просит цвета и материалы конкретными названиями (Tiffany blue, терракота, брашированная латунь), а не «синий» или «металл».
 - **Режим `edit` намеренно отсутствует.** У ERNIE нет инструкционного редактирования; имитировать его в интерфейсе было бы враньём. Для замены фона/одежды используйте другие профили.
 
 ### Ideogram 4.6 Dev
@@ -179,6 +187,7 @@
 - `compositional_deconstruction`: `background`, `elements`. Элемент `obj`: `type, bbox?, desc, color_palette?`; элемент `text`: `type, bbox?, text, desc, color_palette?`. `bbox` — целые `[y_min, x_min, y_max, x_max]` в 0–1000 (y раньше x); палитра элемента ≤5.
 - Edit: единственный верхнеуровневый ключ `instruction_caption` с пятью полями в порядке `high_level_instruction`, `content_change_instructions`, `content_that_stay_the_same`, `style_change_instructions`, `style_that_stay_the_same`; записи — только `type` и `desc`. Никаких `bbox`, `target_canvas`, `aspect_ratio`.
 - Нормализация в `lib/prompt-builder.mjs`: извлечение первого валидного JSON-объекта из ответа, снятие обёрток и `PROMPT:`, отбрасывание лишних верхнеуровневых полей, восстановление порядка ключей, приведение палитр к верхнему регистру, проверка `bbox`, выбор одного из `photo`/`art_style`, компактный вывод UTF-8 без `\uXXXX`-экранирования. Если JSON не распознан, возвращается очищенный текст-заглушка.
+- По `caption_verifier` поля `high_level_description` и `style_description` проверяются только при наличии, а `compositional_deconstruction` обязателен. Нормализатор сохраняет отсутствие необязательных полей и не выдумывает `medium: "photograph"` / `art_style: "photograph"`, если модель их не вернула.
 - **Отличие от magic prompt:** их `target_canvas`/`aspect_ratio` игнорируются намеренно; ratio задаётся рантаймом. Если ваша сборка Ideogram ждёт magic-prompt-конверт, проверьте её контракт перед использованием.
 
 ### MOSS-Image
@@ -190,16 +199,17 @@
 - [OpenMOSS/MOSS-Image](https://github.com/OpenMOSS/MOSS-Image): архитектура Qwen3.5-9B (текстовый энкодер) + 5B single-stream DiT, варианты Base/SFT, поддержка natural language, Danbooru-тегов и JSON-раскладок.
 - [USERGUIDE.md](https://github.com/OpenMOSS/MOSS-Image/blob/main/USERGUIDE.md): рекомендуемые настройки (1M/1.5M/2M пикселей, диапазон 0.25M–4M; шагов ≥50; CFG 3.0 при диапазоне 3–6; shift 5.0; Euler; SLG) и официальная база negative prompt.
 - [README.md](https://github.com/OpenMOSS/MOSS-Image/blob/main/README.md), карты моделей [Base](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base) и [SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT).
+- Официальный [MOSS-Image Prompt Enhancer](https://github.com/OpenMOSS/MOSS-Image/blob/main/skills/moss-image-prompt-enhancer/SKILL.md) и [prompt_defaults.txt](https://github.com/OpenMOSS/MOSS-Image/blob/main/assets/prompt_defaults.txt): выбор caption или Layout, English prose по умолчанию, сохранение видимого текста, отказ от лишних quality-тегов в прозе, позитивный префикс `best quality, masterpiece` и официальная negative-база в дефолтном Gradio-пресете. Layout описан в [references/layout.md](https://github.com/OpenMOSS/MOSS-Image/blob/main/skills/moss-image-prompt-enhancer/references/layout.md) и в USERGUIDE.
 - [Moeblack/moss-image-prompt-skill](https://github.com/Moeblack/moss-image-prompt-skill) (CC BY-NC-ND 4.0) — только как публичный ориентир по общим принципам. Текст skill не копировался и не адаптировался; профиль написан заново по официальному user guide и общим правилам промптинга.
 
 **Что вошло в профиль:**
 
-- Плотное английское описание: носитель/стиль и свет, затем среда, субъект и действие, одежда и материалы, детали, точный текст. Отдельно оговорены многолюдные сцены и разделение персонажей по абзацам.
-- Точный текст — в двойных кавычках, с реальными переносами строк, местом, иерархией и шрифтом. Язык текста в кадре сохраняется.
+- Плотное английское caption-описание: носитель/стиль и свет, затем среда, субъект и действие, одежда и материалы, детали, точный текст. Отдельно оговорены многолюдные сцены и разделение персонажей по абзацам.
+- Точный текст — в двойных кавычках, с реальными переносами строк, местом, иерархией и шрифтом. Язык текста в кадре сохраняется. Кавычки в брифе считаются видимой надписью только тогда, когда это действительно текст для рендера; для дизайна пишется реальная копия, без placeholder-фраз, и не переносятся чужие имена/водяные знаки из референса.
 - Negative prompt: официальная база `nsfw, worst quality, bad anatomy, watermark, jpeg artifact` плюс только конкретные дефекты сцены. В приложении профиль помечен как поддерживающий negative prompt, и для него включён соответствующий контракт вывода и подсказка в системном запросе.
-- Если пользователь даёт Danbooru-теги, профиль ставит их в начало в порядке quality → score → meta → year → character → series → artist → general. Обычная сцена пишется прозой, без смешивания случайных тегов.
+- Если пользователь даёт Danbooru-теги, профиль ставит их в начало в порядке quality → score → meta → year → character → series → artist → general; в tag-режиме quality-термины идут первыми (например, `best quality, highres`). Обычная сцена пишется прозой без «свалки» quality-слов и случайных тегов.
 - Настройки генерации (размеры, шаги, CFG, shift, SLG) остаются в рантайме и не добавляются в текст промпта.
-- **Решение AllPrompt Studio:** только `create`. В официальных материалах редактирование по референсам (R2I) указано как будущее направление, поэтому режим `edit` не имитируется. JSON-раскладка в интерфейс пока не выведена — профиль пишет текстовый промпт.
+- **Решение AllPrompt Studio:** только `create`. В официальных материалах редактирование по референсам (R2I) указано как будущее направление, поэтому режим `edit` не имитируется. Официальный prompt enhancer умеет и caption, и Layout; в приложении пока выведен только caption (текстовый positive + negative), без JSON-раскладки и её координат.
 
 ### LTX-2.5 (image-to-video / text-to-video)
 
@@ -229,27 +239,30 @@
 | --- | --- | --- |
 | MiniMax H3 Image | [skills/h3-image-prompt-writing](https://github.com/MiniMax-AI/MiniMax-H3-Image/tree/main/skills/h3-image-prompt-writing) | [SceneWorks](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/minimax-h3-image.md) |
 | FLUX 3 Image Klein | [BFL docs](https://docs.bfl.ai/flux_3/flux3_image_klein) | [flux3-klein](https://github.com/zhiwehu/awesome_dsh_skills/tree/main/skills/flux3-klein), [SceneWorks](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/flux3-image-klein.md) |
-| FLUX.1 dev | [HF model card](https://huggingface.co/black-forest-labs/FLUX.1-dev) | [SceneWorks flux-dev.md](https://github.com/SceneWorks/SceneWorks/blob/387d32f4170e24724d88b2435708bd843660f2d7/apps/web/public/prompt-guides/flux-dev.md) |
-| FLUX.2 klein | [BFL help](https://help.bfl.ai/articles/7592221790-how-do-i-generate-quickly-with-flux-2-klein), [editing docs](https://docs.bfl.ai/flux_2/flux2_image_editing), [HF 9B](https://huggingface.co/black-forest-labs/FLUX.2-klein-9B), [HF 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) | [SceneWorks](https://github.com/SceneWorks/SceneWorks/blob/23a9cccd57429da31cbca5b54b4fb6d0ac862341/apps/web/public/prompt-guides/flux2-klein.md), [WAS edit instruction](https://github.com/WASasquatch/was-node-suite-comfyui/blob/f1bd1a35e1ca125a5337d70d65970ec7b9bdb2f0/modules/data/system_prompts/FLUX/FLUX.2%20Klein%20Edit%20Instruction.md) |
-| Qwen Image 2.1 Turbo | [Alibaba API](https://help.aliyun.cn/zh/model-studio/qwen-image-generation-and-editing-api-reference) | [qwen-image2.1-prompt-writing-skill](https://github.com/0c0/qwen-image2.1-prompt-writing-skill), [SceneWorks](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/qwen-image-2-1-turbo.md) |
-| Z-Image | [model card](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) | [zimage-prompt-skill](https://github.com/lierkiller/zimage-prompt-skill), [SceneWorks Turbo](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/z-image-turbo.md), [Edit](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/z-image-edit.md) |
-| Krea 2 | [Krea 2 technical report](https://www.krea.ai/blog/krea-2-technical-report) | [SceneWorks](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/krea-2.md), [krea2-identity-edit](https://github.com/artokun/comfyui-mcp/tree/main/plugin/skills/krea2-identity-edit) |
+| FLUX.1 dev | [HF model card](https://huggingface.co/black-forest-labs/FLUX.1-dev), [BFL flux-image-best-practices](https://github.com/black-forest-labs/skills/tree/main/skills/flux-image-best-practices) | [SceneWorks flux-dev.md](https://github.com/SceneWorks/SceneWorks/blob/387d32f4170e24724d88b2435708bd843660f2d7/apps/web/public/prompt-guides/flux-dev.md) |
+| FLUX.2 klein | [BFL help](https://help.bfl.ai/articles/7592221790-how-do-i-generate-quickly-with-flux-2-klein), [editing docs](https://docs.bfl.ai/flux_2/flux2_image_editing), [BFL flux-image-best-practices](https://github.com/black-forest-labs/skills/tree/main/skills/flux-image-best-practices), [HF 9B](https://huggingface.co/black-forest-labs/FLUX.2-klein-9B), [HF 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) | [SceneWorks](https://github.com/SceneWorks/SceneWorks/blob/23a9cccd57429da31cbca5b54b4fb6d0ac862341/apps/web/public/prompt-guides/flux2-klein.md), [WAS edit instruction](https://github.com/WASasquatch/was-node-suite-comfyui/blob/f1bd1a35e1ca125a5337d70d65970ec7b9bdb2f0/modules/data/system_prompts/FLUX/FLUX.2%20Klein%20Edit%20Instruction.md) |
+| Qwen Image 2.1 Turbo | [Alibaba API](https://www.alibabacloud.com/help/en/model-studio/qwen-image-generation-and-editing-api-reference), [model card](https://huggingface.co/Qwen/Qwen-Image-2.1) | [qwen-image2.1-prompt-writing-skill](https://github.com/0c0/qwen-image2.1-prompt-writing-skill), [SceneWorks](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/qwen-image-2-1-turbo.md) |
+| Z-Image-Turbo | [model repo](https://github.com/Tongyi-MAI/Z-Image), [model card](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo), [API](https://www.alibabacloud.com/help/en/model-studio/z-image-api-reference) | [zimage-prompt-skill](https://github.com/lierkiller/zimage-prompt-skill), [SceneWorks Turbo](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/z-image-turbo.md); Z-Image-Edit не выпущен |
+| Krea 2 | [official repo](https://github.com/krea-ai/krea-2), [prompting.md](https://github.com/krea-ai/krea-2/blob/main/docs/prompting.md), [technical report](https://www.krea.ai/blog/krea-2-technical-report) | [SceneWorks](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/krea-2.md), [krea2-prompting](https://github.com/rakshazi/krea2-prompting), [Krea2Edit (community)](https://github.com/lbouaraba/comfyui-krea2edit) |
 | Boogu Image Turbo | [official repo](https://github.com/boogu-project/Boogu-Image), [vLLM-Omni recipe](https://github.com/vllm-project/vllm-omni/blob/main/recipes/Boogu/Boogu-Image.md) | [ComfyUI tutorial](https://docs.comfy.org/tutorials/image/boogu/boogu-image-0.1); отдельного prompt-skill нет |
 | ERNIE Image Turbo | [model card](https://huggingface.co/baidu/ERNIE-Image-Turbo) | [zstmfhy/ernie-image](https://github.com/zstmfhy/ernie-image), [ernie-image skill](https://github.com/artokun/comfyui-mcp/tree/main/plugin/skills/ernie-image) |
 | Ideogram 4.6 Dev | [prompting.md](https://github.com/ideogram-oss/ideogram4.6/blob/8d4685de27e2ba222dee8c757842c923f4cbb67d/docs/prompting.md), [caption_verifier.py](https://github.com/ideogram-oss/ideogram4.6/blob/8d4685de27e2ba222dee8c757842c923f4cbb67d/src/ideogram4/caption_verifier.py) | [scenario-ideogram](https://github.com/scenario-labs/skills/tree/c9006719766142da89925fbad89a5b6dae03f1e2/skills/scenario-ideogram), [SceneWorks](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/ideogram-4-6-dev.md) |
-| MOSS-Image | [OpenMOSS repo](https://github.com/OpenMOSS/MOSS-Image), [USERGUIDE](https://github.com/OpenMOSS/MOSS-Image/blob/main/USERGUIDE.md), [Base](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base), [SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT) | [moss-image-prompt-skill](https://github.com/Moeblack/moss-image-prompt-skill) (CC BY-NC-ND 4.0; только общие принципы) |
+| MOSS-Image | [OpenMOSS repo](https://github.com/OpenMOSS/MOSS-Image), [USERGUIDE](https://github.com/OpenMOSS/MOSS-Image/blob/main/USERGUIDE.md), [official Prompt Enhancer](https://github.com/OpenMOSS/MOSS-Image/blob/main/skills/moss-image-prompt-enhancer/SKILL.md), [Base](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base), [SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT) | [moss-image-prompt-skill](https://github.com/Moeblack/moss-image-prompt-skill) (CC BY-NC-ND 4.0; только общие принципы) |
 | LTX-2.5 | [Gemma 4 I2V contract](https://github.com/Lightricks/LTX-2/blob/fd4ded7f2d88d3da713abcdd4ad41ecc4a9314ca/packages/ltx-core/src/ltx_core/text_encoders/gemma/encoders/prompts/gemma4_i2v_system_prompt.txt), [T2V contract](https://github.com/Lightricks/LTX-2/blob/fd4ded7f2d88d3da713abcdd4ad41ecc4a9314ca/packages/ltx-core/src/ltx_core/text_encoders/gemma/encoders/prompts/gemma4_t2v_system_prompt.txt) | [ltx25prompt](https://github.com/designloves2/ComfyUI-TJ_NODE_STUDIO_ONE/blob/9c834c5a0618442c9c9f368d997a6e915892215c/.claude/skills/ltx25prompt/SKILL.md), [SceneWorks](https://github.com/SceneWorks/SceneWorks/blob/main/apps/web/public/prompt-guides/ltx-2-5.md) |
 
 ## Что сознательно не сделано
 
-- **Не добавлен `edit` для ERNIE Image Turbo, FLUX.1 dev и MOSS-Image.** Официальные материалы описывают их как text-to-image; denoise-img2img — не инструкционное редактирование. У MOSS-Image работа по референсам указана как будущее направление.
-- **Не добавлен negative prompt для CFG-free профилей.** У Ideogram 4.6, MiniMax H3 Image, FLUX 3 Klein, FLUX.1 dev, FLUX.2 klein, Krea 2, Z-Image, Boogu и LTX-2.5 поле отсутствует; NAG/negative — настройки рантайма. У Veo, Kling, SDXL и MOSS-Image negative prompt остался; для MOSS-Image используется официальная база.
-- **Не добавлены непроверенные типы edit-задач.** Для Boogu — ровно 1 референс; для Ideogram — официальные `instruction_caption`-схемы; для FLUX.2 klein — `create` без референсов и `edit` 1–4; для FLUX.1 dev и MOSS-Image — только `create`; для LTX — `first-frame` и `text-to-video`.
+- **Не добавлен `edit` для ERNIE Image Turbo, FLUX.1 dev и MOSS-Image.** Официальные материалы описывают их как text-to-image; denoise-img2img — не инструкционное редактирование. У MOSS-Image работа по референсам указана как будущее направление. **Z-Image-Edit убран из Z-Image:** на 31.12.2026 официальный model zoo помечает его «To be released», публичной карточки весов нет.
+- **Krea 2 edit — не официальный режим.** Официальный Krea 2 не заявляет instruction-editing (официальное редактирование инструкциями относится к Krea 3); режим `edit` в приложении — community Krea2Edit с 1–2 референсами. Официальный style transfer Krea 2 (style-референсы) не оформлен отдельной задачей.
+- **Не добавлен negative prompt для CFG-free профилей.** У Ideogram 4.6, MiniMax H3 Image, FLUX 3 Klein, FLUX.1 dev, FLUX.2 klein, Krea 2 (Turbo), Z-Image, Boogu и LTX-2.5 поле отсутствует; NAG/negative — настройки рантайма. Krea 2 Raw и community Krea2Edit с CFG 3–4 могут использовать короткий negative prompt в своём рантайме, но профиль остаётся положительным. У Veo, Kling, SDXL и MOSS-Image negative prompt есть; для MOSS-Image используется официальная база.
+- **Не добавлены непроверенные типы edit-задач.** Для Boogu — ровно 1 референс; для Ideogram — официальные `instruction_caption`-схемы; для FLUX.2 klein — `create` без референсов и `edit` 1–4; для FLUX.1 dev и MOSS-Image — только `create`; для Z-Image — только `create`; для Krea2Edit — 1–2; для LTX — `first-frame` и `text-to-video`.
+- **Не перенесены все возможности рантаймов.** MiniMax H3 Image и Qwen официально принимают больше референсов, чем лимит приложения (4); у Qwen API возможен `prompt_extend`, у MiniMax API — prompt enhancement (T2I по умолчанию, edit всегда), у MOSS-Image — экспериментальный JSON Layout. Это описано в ограничениях и в [docs/AUDIT.md](AUDIT.md), но не добавлено как новые UI-режимы.
+- **Legacy-профили изображений не переписаны в 1.4.0.** Midjourney, GPT Image, Nano Banana, SDXL и Seedream отстают от актуальных версий и лимитов; видеопрофили Veo, Sora, Kling, Runway и Seedance проверены, критические ложные режимы исправлены, но часть расширенных возможностей остаётся в бэклоге. Полный список — в [docs/AUDIT.md](AUDIT.md).
 - **Не копировались skills целиком.** В профилях только правила, переписанные под формат AllPrompt Studio и Gemma 4.
 - **Не выполнялась генерация в целевых моделях.** AllPrompt Studio пишет промпты; проверка качества в Ideogram/Qwen/FLUX/MOSS/LTX остаётся на стороне рантайма и пользователя.
 
 ## Проверка
 
-- `npm test` — 40 тестов каталога, шаблонов, сборки запросов, negative prompt MOSS-Image, нормализации Ideogram, repair-правил, генератора случайных идей, подписи выбранной модели-промптографа, перевода и согласованности версии с changelog.
+- `npm test` — 43 теста каталога, шаблонов, сборки запросов, negative prompt MOSS-Image, нормализации Ideogram (включая отсутствующий необязательный `style_description`), repair-правил, генератора случайных идей, подписи выбранной модели-промптографа, перевода, видеорежимов и согласованности версии с changelog.
 - `node --test --test-isolation=none tests/catalog.test.mjs tests/prompt-builder.test.mjs tests/random-ideas.test.mjs tests/model-label.test.mjs tests/translation.test.mjs tests/version.test.mjs` — та же проверка там, где среда запрещает дочерние процессы Node.
-- Живые генерации новых профилей через Ollama в этой среде не выполнялись: на момент сборки GPU была занята другой генерацией. Проверены сборка запросов, каталог (25 целей, 14 с редактированием), поиск MOSS-Image, ограничения режимов FLUX.1 dev / FLUX.2 klein / MOSS-Image, negative prompt MOSS-Image, диалог «Рандом» и блок русского перевода — через подменённые ответы модели. После освобождения Ollama стоит прогнать по одному запросу на каждый новый профиль и вычитать результат.
+- Живые генерации новых профилей через Ollama в этой среде не выполнялись: на момент сборки GPU была занята другой генерацией. Проверены сборка запросов, каталог (25 целей, 13 с редактированием), поиск MOSS-Image, ограничения режимов FLUX.1 dev / FLUX.2 klein / Z-Image / Krea 2 / MOSS-Image, negative prompt MOSS-Image, диалог «Рандом» и блок русского перевода — через подменённые ответы модели. После освобождения Ollama стоит прогнать по одному запросу на каждый новый профиль и вычитать результат.

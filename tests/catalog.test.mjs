@@ -36,7 +36,6 @@ test('editing modes are exposed for every requested model except text-to-image-o
     ['flux-3-image-klein', 'edit'],
     ['flux-2', 'edit'],
     ['qwen-image-2-1-turbo', 'edit'],
-    ['z-image', 'edit'],
     ['krea-2', 'edit'],
     ['boogu-turbo', 'edit'],
     ['ideogram-4-6', 'edit'],
@@ -48,7 +47,7 @@ test('editing modes are exposed for every requested model except text-to-image-o
     assert.ok(task, `${targetId} must have task ${taskId}`);
     assert.ok(task.guide.length > 300, `${targetId}/${taskId} needs a real guide`);
   }
-  for (const targetId of ['ernie-image-turbo', 'flux-1-dev', 'moss-image']) {
+  for (const targetId of ['ernie-image-turbo', 'flux-1-dev', 'z-image', 'moss-image']) {
     const target = getBuiltinTarget(targetId);
     assert.deepEqual(target.tasks.map((task) => task.id), ['create'], targetId);
     assert.equal(target.supportsImages, false, targetId);
@@ -86,6 +85,38 @@ test('reference limits match model capabilities', () => {
   assert.equal(firstFrame.maxImages, 1);
   assert.deepEqual(ltx.tasks.map((task) => task.id), ['first-frame', 'text-to-video']);
   assert.deepEqual(ltx.durations, [6, 8, 10]);
+  const kreaEdit = getBuiltinTarget('krea-2').tasks.find((task) => task.id === 'edit');
+  assert.equal(kreaEdit.minImages, 1);
+  assert.equal(kreaEdit.maxImages, 2);
+  assert.match(kreaEdit.label, /community/i);
+  assert.match(getBuiltinTarget('krea-2').description, /community Krea2Edit/);
+});
+
+test('Z-Image exposes only Turbo generation and states the API character limit', () => {
+  const target = getBuiltinTarget('z-image');
+  assert.deepEqual(target.tasks.map((task) => task.id), ['create']);
+  assert.equal(target.supportsImages, false);
+  assert.equal(target.forceEnglish, true);
+  assert.match(target.tasks[0].guide, /800 characters/);
+});
+
+test('legacy video profiles expose only modes supported by their official runtimes', () => {
+  const runway = getBuiltinTarget('runway-gen-4');
+  assert.deepEqual(runway.tasks.map((task) => task.id), ['first-frame']);
+  assert.match(runway.guide, /input image, which is the first frame/i);
+
+  const kling = getBuiltinTarget('kling-2.5');
+  assert.deepEqual(kling.tasks.map((task) => task.id), ['text-to-video', 'first-frame']);
+  assert.match(kling.description, /мультиреференс.*не поддерживается/i);
+
+  const veoReference = getBuiltinTarget('veo-3.1').tasks.find((task) => task.id === 'reference');
+  assert.equal(veoReference.maxImages, 3);
+
+  assert.ok(getBuiltinTarget('sora-2').durations.includes(20));
+  const h3 = getBuiltinTarget('minimax-h3');
+  assert.ok(h3.durations.includes(7));
+  assert.ok(h3.durations.includes(15));
+  assert.match(h3.tasks.find((task) => task.id === 'reference').label, /изображения/i);
 });
 
 test('new models advertise a negative prompt only where the runtime supports it', () => {

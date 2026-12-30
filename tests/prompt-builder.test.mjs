@@ -40,7 +40,7 @@ test('every target/task combination builds a request', () => {
 });
 
 test('English-only models force the output language', () => {
-  for (const id of ['minimax-h3', 'minimax-h3-image', 'flux-1-dev', 'flux-2', 'qwen-image-2-1-turbo', 'ideogram-4-6', 'moss-image', 'ltx-2-5']) {
+  for (const id of ['minimax-h3', 'minimax-h3-image', 'flux-1-dev', 'flux-2', 'qwen-image-2-1-turbo', 'z-image', 'ideogram-4-6', 'moss-image', 'ltx-2-5']) {
     const request = prepare(id, getBuiltinTarget(id).tasks[0].id, { outputLanguage: 'ru' });
     assert.equal(request.meta.outputLanguage, 'en', id);
     assert.ok(request.meta.languageNote === undefined);
@@ -118,6 +118,20 @@ test('Ideogram edit output keeps only instruction_caption in schema order', () =
     'style_that_stay_the_same',
   ]);
   assert.deepEqual(Object.keys(parsed.instruction_caption.content_change_instructions[0]), ['type', 'desc']);
+});
+
+test('Ideogram T2I does not fabricate an optional style_description', () => {
+  const target = getBuiltinTarget('ideogram-4-6');
+  const raw = JSON.stringify({
+    high_level_description: 'A simple poster with a single red circle.',
+    compositional_deconstruction: {
+      background: 'A clean cream wall.',
+      elements: [{ type: 'obj', desc: 'A red circle centered on the wall.', bbox: [200, 300, 800, 700] }],
+    },
+  });
+  const parsed = JSON.parse(normalizeFinalOutput(target, { id: 'create' }, raw));
+  assert.deepEqual(Object.keys(parsed), ['high_level_description', 'compositional_deconstruction']);
+  assert.equal(parsed.style_description, undefined);
 });
 
 test('Ideogram non-JSON output falls back to cleaned text without crashing', () => {
