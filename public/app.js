@@ -4,12 +4,14 @@
 import { generateIdea, parseSeedWords, pickRandomSeedWords, RANDOM_SEED_SETS, randomLocksForMode } from './random-ideas.js';
 import { promptModelLabel as formatPromptModelLabel } from './model-label.js';
 import { evaluatePrompt } from './prompt-check.js';
+import { buildTourSteps, moveTourIndex, tourProgressLabel, tourProgressPercent } from './onboarding.js';
 
 const STORE = {
   settings: 'allprompt.settings.v1',
   draft: 'allprompt.draft.v1',
   history: 'allprompt.history.v1',
   customTargets: 'allprompt.customTargets.v1',
+  tutorial: 'allprompt.tutorial.v1',
 };
 
 const DEFAULT_BASE = 'http://127.0.0.1:11434';
@@ -50,6 +52,7 @@ let randomIdeaState = { mode: 'create', rawWords: '', idea: null };
 let lastRandomIdea = null;
 const randomLockIds = new Set();
 let promptCheckAutoOpenKey = '';
+let tourState = null;
 let translationAbort = null;
 let translationRequestSeq = 0;
 
@@ -3346,6 +3349,307 @@ function openHelpDialog() {
   if (!els.helpDialog.open) els.helpDialog.showModal();
 }
 
+// ---------------------------------------------------------------------------
+// Пошаговое обучение
+// ---------------------------------------------------------------------------
+
+function tutorialSeen() {
+  const saved = storageGet(STORE.tutorial, null);
+  return Boolean(saved && typeof saved === 'object' && saved.seen);
+}
+
+function markTutorialSeen() {
+  storageSet(STORE.tutorial, { seen: true, at: Date.now() });
+}
+
+function tourTargetAvailable(element) {
+  if (!element || !element.isConnected) return false;
+  if (element.closest('[hidden]')) return false;
+  const style = window.getComputedStyle(element);
+  if (style.display === 'none' || style.visibility === 'hidden') return false;
+  const rect = element.getBoundingClientRect();
+  if (rect.width < 4 || rect.height < 4) return false;
+  // Сайдбар на узком экране уезжает за левый край: считаем его недоступным
+  // и показываем вместо него кнопку меню.
+  if (rect.right <= 0 || rect.left >= window.innerWidth) return false;
+  return true;
+}
+
+function resolveTourTarget(step) {
+  for (const selector of step?.targets || []) {
+    const element = document.querySelector(selector);
+    if (tourTargetAvailable(element)) return element;
+  }
+  return null;
+}
+
+function applyTourStepLayout(step) {
+  if (!els.runtimeDetails) return;
+  if (step?.id === 'runtime') els.runtimeDetails.open = true;
+  else if (tourState) els.runtimeDetails.open = Boolean(tourState.runtimeWasOpen);
+}
+
+function positionTourCard(target) {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const rect = target ? target.getBoundingClientRect() : null;
+  let hole = null;
+
+  if (rect && rect.width > 0 && rect.height > 0) {
+    const left = Math.max(6, rect.left - 7);
+    const top = Math.max(6, rect.top - 7);
+    const right = Math.min(viewportWidth - 6, rect.right + 7);
+    const bottom = Math.min(viewportHeight - 6, rect.bottom + 7);
+    if (right - left > 4 && bottom - top > 4) hole = { left, top, right, bottom };
+  }
+
+  if (hole) {
+    els.tourSpotlight.hidden = false;
+    els.tourSpotlight.style.left = `${Math.round(hole.left)}px`;
+    els.tourSpotlight.style.top = `${Math.round(hole.top)}px`;
+    els.tourSpotlight.style.width = `${Math.round(hole.right - hole.left)}px`;
+    els.tourSpotlight.style.height = `${Math.round(hole.bottom - hole.top)}px`;
+    els.tour.classList.add('has-target');
+  } else {
+    els.tourSpotlight.hidden = true;
+    els.tour.classList.remove('has-target');
+  }
+
+  const cardWidth = els.tourCard.offsetWidth || 410;
+  const cardHeight = els.tourCard.offsetHeight || 420;
+  const gap = 18;
+  const topbarBottom = document.querySelector('.topbar')?.getBoundingClientRect().bottom || 0;
+  const topInset = Math.max(10, topbarBottom + 10);
+  let left = (viewportWidth - cardWidth) / 2;
+  let top = (viewportHeight - cardHeight) / 2;
+  let placement = 'center';
+
+  if (hole) {
+    if (hole.right + gap + cardWidth <= viewportWidth - 10) {
+      placement = 'right';
+      left = hole.right + gap;
+      top = clamp(hole.top + (hole.bottom - hole.top) / 2 - cardHeight / 2, topInset, viewportHeight - cardHeight - 10);
+    } else if (hole.left - gap - cardWidth >= 10) {
+      placement = 'left';
+      left = hole.left - gap - cardWidth;
+      top = clamp(hole.top + (hole.bottom - hole.top) / 2 - cardHeight / 2, topInset, viewportHeight - cardHeight - 10);
+    } else if (hole.bottom + gap + cardHeight <= viewportHeight - 10) {
+      placement = 'bottom';
+      top = hole.bottom + gap;
+      left = clamp(hole.left + (hole.right - hole.left) / 2 - cardWidth / 2, 10, viewportWidth - cardWidth - 10);
+    } else if (hole.top - gap - cardHeight >= 10) {
+      placement = 'top';
+      top = hole.top - gap - cardHeight;
+      left = clamp(hole.left + (hole.right - hole.left) / 2 - cardWidth / 2, 10, viewportWidth - cardWidth - 10);
+    }
+  }
+
+  left = clamp(left, 10, Math.max(10, viewportWidth - cardWidth - 10));
+  top = clamp(top, topInset, Math.max(topInset, viewportHeight - cardHeight - 10));
+  els.tourCard.style.left = `${Math.round(left)}px`;
+  els.tourCard.style.top = `${Math.round(top)}px`;
+  els.tourCard.dataset.placement = placement;
+  els.tour.classList.add('is-ready');
+}
+
+function renderTourStep() {
+  if (!tourState) return;
+  const { steps, index } = tourState;
+  const step = steps[index];
+  if (!step) {
+    finishTour('skipped');
+    return;
+  }
+
+  applyTourStepLayout(step);
+  const isFirst = index === 0;
+  const isLast = index === steps.length - 1;
+  els.tourProgress.textContent = tourProgressLabel(index, steps.length);
+  els.tourProgressFill.style.width = `${tourProgressPercent(index, steps.length)}%`;
+  els.tourEyebrow.textContent = step.eyebrow;
+  els.tourTitle.textContent = step.title;
+  els.tourText.textContent = step.lead;
+  els.tourTips.innerHTML = step.tips
+    .map(
+      (tip) =>
+        `<div class="tour-tip"><span class="tour-tip-label">${escapeHtml(tip.label)}</span><span class="tour-tip-text">${escapeHtml(tip.text)}</span></div>`,
+    )
+    .join('');
+  els.tourPrevBtn.disabled = isFirst;
+  els.tourNextBtn.textContent = isLast ? 'Готово' : isFirst ? 'Начать' : 'Далее';
+  els.tourSkipBtn.hidden = isLast;
+
+  const target = resolveTourTarget(step);
+  if (target) {
+    try {
+      target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' });
+    } catch {
+      /* старые браузеры без параметров scrollIntoView */
+    }
+  }
+  positionTourCard(target);
+  try {
+    els.tourCard.focus({ preventScroll: true });
+  } catch {
+    els.tourCard.focus();
+  }
+}
+
+function handleTourViewportChange() {
+  if (!tourState) return;
+  const step = tourState.steps[tourState.index];
+  positionTourCard(resolveTourTarget(step));
+}
+
+function goTour(delta) {
+  if (!tourState) return;
+  const { steps, index } = tourState;
+  if (delta > 0 && index >= steps.length - 1) {
+    finishTour('completed');
+    return;
+  }
+  const nextIndex = moveTourIndex(index, delta, steps.length);
+  if (nextIndex === index) return;
+  tourState.index = nextIndex;
+  renderTourStep();
+}
+
+function handleTourKeydown(event) {
+  if (!tourState) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    finishTour('skipped');
+    return;
+  }
+  if (event.key === 'ArrowRight') {
+    event.preventDefault();
+    goTour(1);
+    return;
+  }
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    goTour(-1);
+    return;
+  }
+  if (
+    event.key === 'Enter' &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    document.activeElement === els.tourCard
+  ) {
+    event.preventDefault();
+    goTour(1);
+    return;
+  }
+  if (event.key === 'Tab') {
+    const buttons = [...els.tour.querySelectorAll('button:not([disabled]):not([hidden])')].filter(
+      (button) => button.offsetParent !== null,
+    );
+    if (!buttons.length) {
+      event.preventDefault();
+      return;
+    }
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    const current = document.activeElement;
+    if (event.shiftKey) {
+      if (current === first || current === els.tourCard || !els.tour.contains(current)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (current === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+}
+
+function startTour({ auto = false, returnFocus = null } = {}) {
+  if (!state.catalog || tourState) return false;
+  if (state.generating) {
+    showToast('Дождитесь окончания генерации — затем запустите обучение.', { type: 'info', duration: 3200 });
+    return false;
+  }
+
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  if (state.view !== 'studio') setView('studio');
+
+  const target = currentTarget();
+  const task = currentTask();
+  const runtime = target?.runtime;
+  const steps = buildTourSteps({
+    targetName: target?.name,
+    hasRuntime: Boolean(runtime?.items?.length) && Boolean(els.runtimeDetails) && !els.runtimeDetails.hidden,
+    runtimeSummary: runtime?.summary || '',
+    hasRefs: Boolean(els.refsPanel) && !els.refsPanel.hidden,
+    hasResult: Boolean(state.prompt || state.negative),
+    needsRefs: Number(task?.minImages) > 0,
+    refsReady: state.refs.length >= (Number(task?.minImages) || 0),
+  });
+  if (!steps.length) return false;
+
+  tourState = {
+    steps,
+    index: 0,
+    runtimeWasOpen: Boolean(els.runtimeDetails?.open),
+    appWasInert: Boolean(els.app?.inert),
+    toastWasInert: Boolean(els.toastStack?.inert),
+    mainScroll: els.mainContent?.scrollTop || 0,
+    outputScroll: els.outputBody?.scrollTop || 0,
+    returnFocus: returnFocus || els.tourBtn,
+    auto,
+  };
+  markTutorialSeen();
+  els.tour.hidden = false;
+  els.tour.classList.remove('is-ready', 'has-target');
+  if (els.app) els.app.inert = true;
+  if (els.toastStack) els.toastStack.inert = true;
+  document.body.classList.add('tour-open');
+  window.addEventListener('resize', handleTourViewportChange);
+  els.mainContent?.addEventListener('scroll', handleTourViewportChange, { passive: true });
+  els.outputBody?.addEventListener('scroll', handleTourViewportChange, { passive: true });
+  document.addEventListener('keydown', handleTourKeydown);
+  renderTourStep();
+  return true;
+}
+
+function finishTour(result = 'skipped') {
+  if (!tourState) return;
+  const finished = tourState;
+  tourState = null;
+  window.removeEventListener('resize', handleTourViewportChange);
+  els.mainContent?.removeEventListener('scroll', handleTourViewportChange);
+  els.outputBody?.removeEventListener('scroll', handleTourViewportChange);
+  document.removeEventListener('keydown', handleTourKeydown);
+  els.tour.hidden = true;
+  els.tour.classList.remove('has-target', 'is-ready');
+  els.tourSpotlight.hidden = true;
+  document.body.classList.remove('tour-open');
+  if (els.app) els.app.inert = finished.appWasInert;
+  if (els.toastStack) els.toastStack.inert = finished.toastWasInert;
+  if (els.runtimeDetails) els.runtimeDetails.open = Boolean(finished.runtimeWasOpen);
+  if (els.mainContent) els.mainContent.scrollTop = finished.mainScroll;
+  if (els.outputBody) els.outputBody.scrollTop = finished.outputScroll;
+  const focusTarget = finished.returnFocus;
+  if (focusTarget && focusTarget.isConnected && !focusTarget.closest('[hidden]')) {
+    try {
+      focusTarget.focus({ preventScroll: true });
+    } catch {
+      focusTarget.focus();
+    }
+  }
+  if (result === 'completed') {
+    showToast('Обучение завершено. Запустить снова — кнопка «Обучение» вверху.', { type: 'success', duration: 4400 });
+  }
+}
+
+function maybeAutoStartTour() {
+  if (state.view !== 'studio' || tutorialSeen() || tourState || state.generating) return;
+  if (document.querySelector('dialog[open]')) return;
+  startTour({ auto: true, returnFocus: els.tourBtn });
+}
+
 function openTargetDialog() {
   if (state.generating) {
     showToast('Сначала остановите генерацию.', { type: 'info' });
@@ -4160,6 +4464,7 @@ function bindEvents() {
   els.topOllamaBtn.addEventListener('click', () => setView('settings'));
   els.themeBtn.addEventListener('click', () => setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark'));
   els.helpBtn.addEventListener('click', openHelpDialog);
+  els.tourBtn.addEventListener('click', () => startTour({ returnFocus: els.tourBtn }));
   lightSchemeQuery?.addEventListener?.('change', () => {
     if (state.settings.theme === 'system') applyTheme();
   });
@@ -4323,6 +4628,7 @@ function bindEvents() {
     else void startGeneration('generate');
   });
   document.addEventListener('keydown', (event) => {
+    if (tourState) return;
     const modifier = event.ctrlKey || event.metaKey;
     if (modifier && event.key === 'Enter') {
       if (document.querySelector('dialog[open]')) return;
@@ -4574,9 +4880,14 @@ function bindEvents() {
   // Справка
   els.closeHelpBtn.addEventListener('click', () => els.helpDialog.close());
   els.helpDoneBtn.addEventListener('click', () => els.helpDialog.close());
+  els.helpTourBtn.addEventListener('click', () => startTour({ returnFocus: els.tourBtn }));
   els.helpDialog.addEventListener('click', (event) => {
     if (event.target === els.helpDialog) els.helpDialog.close();
   });
+  els.tourPrevBtn.addEventListener('click', () => goTour(-1));
+  els.tourNextBtn.addEventListener('click', () => goTour(1));
+  els.tourSkipBtn.addEventListener('click', () => finishTour('skipped'));
+  els.tourCloseBtn.addEventListener('click', () => finishTour('skipped'));
 
   window.addEventListener('hashchange', () => {
     if (!state.catalog) return;
@@ -4618,7 +4929,9 @@ function cacheElements() {
     themeBtn: 'themeBtn',
     themeIcon: 'themeIcon',
     helpBtn: 'helpBtn',
+    tourBtn: 'tourBtn',
     mainContent: 'mainContent',
+    app: 'app',
     viewStudio: 'view-studio',
     viewLibrary: 'view-library',
     viewTemplates: 'view-templates',
@@ -4632,6 +4945,8 @@ function cacheElements() {
     targetTagline: 'targetTagline',
     taskHint: 'taskHint',
     taskPills: 'taskPills',
+    ideaPanel: 'ideaPanel',
+    generateBar: 'generateBar',
     runtimeDetails: 'runtimeDetails',
     runtimeSummary: 'runtimeSummary',
     runtimeList: 'runtimeList',
@@ -4797,8 +5112,22 @@ function cacheElements() {
     helpIdeaModelName: 'helpIdeaModelName',
     helpRefsModelName: 'helpRefsModelName',
     helpFirstRunModelName: 'helpFirstRunModelName',
+    helpTourBtn: 'helpTourBtn',
     closeHelpBtn: 'closeHelpBtn',
     helpDoneBtn: 'helpDoneBtn',
+    tour: 'tour',
+    tourSpotlight: 'tourSpotlight',
+    tourCard: 'tourCard',
+    tourProgress: 'tourProgress',
+    tourProgressFill: 'tourProgressFill',
+    tourEyebrow: 'tourEyebrow',
+    tourTitle: 'tourTitle',
+    tourText: 'tourText',
+    tourTips: 'tourTips',
+    tourPrevBtn: 'tourPrevBtn',
+    tourNextBtn: 'tourNextBtn',
+    tourSkipBtn: 'tourSkipBtn',
+    tourCloseBtn: 'tourCloseBtn',
   };
   els = {};
   for (const [key, id] of Object.entries(ids)) {
@@ -4846,6 +5175,11 @@ async function init() {
   els.generateBtn.disabled = false;
   els.menuBtn.setAttribute('aria-expanded', 'false');
   void refreshOllama({ notify: false });
+  if (!tutorialSeen()) {
+    window.setTimeout(() => {
+      maybeAutoStartTour();
+    }, 600);
+  }
 }
 
 if (document.readyState === 'loading') {

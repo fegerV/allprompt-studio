@@ -45,6 +45,7 @@
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.4 3 7.8 7.5 9.5 4.5-1.7 7.5-5.1 7.5-9.5V6L12 3Z"/><path d="m8.8 12.1 2.2 2.2 4.2-4.4"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5M12 14.5v2.2"/></symbol>
     <symbol id="i-chevron-updown" viewBox="0 0 24 24"><path d="m7 9 5-5 5 5M7 15l5 5 5-5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.4 18.8 12 8 18.6V5.4Z"/></symbol>
   </svg>
 
   <div class="app" id="app">
@@ -144,7 +145,11 @@
           <button class="icon-btn" id="themeBtn" type="button" aria-label="Переключить тему" title="Переключить тему">
             <svg id="themeIcon"><use href="#i-sun"></use></svg>
           </button>
-          <button class="icon-btn" id="helpBtn" type="button" aria-label="Как это работает" title="Как это работает">
+          <button class="top-learn-btn" id="tourBtn" type="button" title="Пошаговое обучение с подсказками" aria-label="Запустить пошаговое обучение">
+            <svg><use href="#i-play"></use></svg>
+            <span class="top-learn-label">Обучение</span>
+          </button>
+          <button class="icon-btn" id="helpBtn" type="button" aria-label="Справка: как пользоваться студией" title="Справка: как пользоваться студией">
             <svg><use href="#i-help"></use></svg>
           </button>
         </div>
@@ -855,12 +860,12 @@
   </dialog>
 
   <!-- Справка -->
-  <dialog class="modal modal-medium" id="helpDialog" aria-labelledby="helpDialogTitle">
+  <dialog class="modal modal-medium help-dialog" id="helpDialog" aria-labelledby="helpDialogTitle">
     <div class="modal-head">
       <div>
-        <span class="eyebrow">КАК ЭТО РАБОТАЕТ</span>
-        <h2 id="helpDialogTitle">От идеи до готового промпта</h2>
-        <p>Четыре шага и одна локальная модель, которая знает правила разных генераторов.</p>
+        <span class="eyebrow">СПРАВКА И ОБУЧЕНИЕ</span>
+        <h2 id="helpDialogTitle">Как пользоваться студией</h2>
+        <p>Короткая карта: куда нажимать, что писать и на что смотреть. А пошаговое обучение с подсветкой можно запустить кнопкой внизу.</p>
       </div>
       <button class="icon-btn" id="closeHelpBtn" type="button" aria-label="Закрыть справку">
         <svg><use href="#i-x"></use></svg>
@@ -869,30 +874,90 @@
     <div class="help-steps">
       <div class="help-step">
         <span>01</span>
-        <div><h3>Выберите целевую модель</h3><p>Это модель, для которой нужен промпт: MiniMax H3 Image, FLUX 3 Image Klein, Qwen Image 2.1 Turbo, Z-Image, Krea 2, Boogu Turbo, ERNIE Image Turbo, Ideogram 4.6 Dev, LTX-2.5, а также Veo, Sora, Midjourney и другие. Фильтр «Редактирование» показывает модели с режимом правки по референсам. У каждой — свои правила формата, света, камеры и текста.</p></div>
+        <div>
+          <h3>Выберите модель и режим</h3>
+          <p>Цель — модель, для которой нужен промпт. У каждой свои правила: длина, структура, negative prompt и оформление текста в кадре.</p>
+          <dl class="help-facts">
+            <div><dt>Куда нажать</dt><dd>«Сменить модель» в карточке слева или название цели в левом меню. В каталоге есть поиск и фильтр «Редактирование».</dd></div>
+            <div><dt>Что выбрать</dt><dd>Модель и режим: «Создать», «Редактировать», «Первый кадр», «Текст → видео» и так далее.</dd></div>
+            <div><dt>На что смотреть</dt><dd>Строку «Параметры запуска» под режимом: в ней шаги, CFG/guidance, NAG/negative, длительность и лимиты референсов.</dd></div>
+          </dl>
+        </div>
       </div>
       <div class="help-step">
         <span>02</span>
-            <div><h3>Опишите идею простыми словами</h3><p>Не нужно помнить синтаксис. Напишите, что происходит, что важно сохранить, какие реплики или надписи должны быть точными. Для изображений можно нажать «Рандом» и получить случайную сцену из одного или нескольких слов. <span id="helpIdeaModelName">выбранная модель</span> превратит идею в структуру.</p></div>
+        <div>
+          <h3>Опишите идею обычными словами</h3>
+          <p>Не нужно помнить синтаксис. <span id="helpIdeaModelName">выбранная модель</span> превратит описание в промпт по правилам выбранной цели.</p>
+          <dl class="help-facts">
+            <div><dt>Куда писать</dt><dd>В поле «Идея». Рядом — «Пример» для готового брифа, а у моделей изображений ещё и «Рандом» для случайной сцены.</dd></div>
+            <div><dt>Что написать</dt><dd>Что происходит, кто в кадре, что важно сохранить, точные реплики, надписи и ограничения.</dd></div>
+            <div><dt>На что смотреть</dt><dd>Блок «Точные детали и ограничения»: раскройте его для цитат, текста в кадре и запретов.</dd></div>
+          </dl>
+        </div>
       </div>
       <div class="help-step">
         <span>03</span>
-            <div><h3>Добавьте референсы, если они нужны</h3><p>Для режимов «Первый кадр», «Референсы» и «Редактировать» прикрепите изображения. В редактировании порядок референсов важен: у большинства моделей первый файл задаёт исходный кадр, а следующие несут одежду, объект или стиль. <span id="helpRefsModelName">выбранная модель</span> посмотрит на них локально. В саму целевую модель файлы нужно загрузить отдельно — AllPrompt Studio пишет только текст промпта.</p></div>
+        <div>
+          <h3>Добавьте референсы и настройте кадр</h3>
+          <p>Референсы нужны для режимов «Редактировать», «Первый кадр», «Первый + последний» и «Референсы». Их анализирует <span id="helpRefsModelName">выбранная модель</span> локально; в целевую модель файлы загружаются отдельно.</p>
+          <dl class="help-facts">
+            <div><dt>Куда нажать</dt><dd>«Добавить» в блоке 04 или перетащите файлы туда же. Стрелки меняют порядок, крестик удаляет изображение.</dd></div>
+            <div><dt>Что настроить</dt><dd>Роль каждого референса. В редактировании первый файл обычно исходник, остальные — одежда, объект, стиль или локация.</dd></div>
+            <div><dt>На что смотреть</dt><dd>Порядок, роли и лимит в заголовке блока. Затем — «Формат кадра», «Стиль», «Свет», «Камера» и «Язык промпта».</dd></div>
+          </dl>
+        </div>
       </div>
       <div class="help-step">
         <span>04</span>
-        <div><h3>Создайте, проверьте и доработайте</h3><p>Готовый промпт можно прочитать в английском оригинале и в русском переводе, отредактировать вручную, попросить сделать короче или детальнее, скопировать и вставить в целевую модель. Каждая удачная версия попадает в историю.</p></div>
+        <div>
+          <h3>Создайте, проверьте и скопируйте</h3>
+          <p>Нажмите «Создать промпт» и дождитесь результата. Первый запуск может занять несколько минут: модель загружается в память.</p>
+          <dl class="help-facts">
+            <div><dt>Куда нажать</dt><dd>Оранжевая кнопка «Создать промпт» внизу слева; во время работы — «Остановить».</dd></div>
+            <div><dt>Что проверить</dt><dd>Блок «Проверка промпта» под текстом и «Перевод для проверки · RU». Замечания проверки раскрываются сами.</dd></div>
+            <div><dt>На что смотреть</dt><dd>Если всё в порядке — «Копировать промпт» и вставить в целевую модель. «Доработать» помогает изменить готовый текст. История сохраняется в левом меню.</dd></div>
+          </dl>
+        </div>
       </div>
     </div>
     <div class="help-note">
       <svg><use href="#i-info"></use></svg>
-          <p><strong>Первый запуск <span id="helpFirstRunModelName">выбранной модели</span> может занять несколько минут</strong> — Ollama загружает модель в память. Следующие ответы обычно быстрее. Прогресс виден в строке состояния над промптом.</p>
+      <p><strong>Первый запуск <span id="helpFirstRunModelName">выбранной модели</span> может занять несколько минут</strong> — Ollama загружает модель в память. Следующие ответы обычно быстрее. Прогресс виден в строке состояния над промптом.</p>
     </div>
     <div class="modal-foot">
-      <span></span>
-      <button class="btn btn-accent" id="helpDoneBtn" type="button">Понятно</button>
+      <span class="field-help">Обучение можно запустить снова кнопкой «Обучение» в верхней панели.</span>
+      <div class="modal-buttons">
+        <button class="btn btn-quiet" id="helpDoneBtn" type="button">Понятно</button>
+        <button class="btn btn-accent" id="helpTourBtn" type="button"><svg><use href="#i-play"></use></svg>Запустить обучение</button>
+      </div>
     </div>
   </dialog>
+
+  <!-- Пошаговое обучение -->
+  <div class="tour" id="tour" hidden>
+    <div class="tour-spotlight" id="tourSpotlight" hidden></div>
+    <section class="tour-card" id="tourCard" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourText" tabindex="-1">
+      <div class="tour-progress-track"><span class="tour-progress-fill" id="tourProgressFill"></span></div>
+      <div class="tour-head">
+        <span class="tour-count" id="tourProgress"></span>
+        <button class="icon-btn icon-btn-sm" id="tourCloseBtn" type="button" aria-label="Закрыть обучение">
+          <svg><use href="#i-x"></use></svg>
+        </button>
+      </div>
+      <span class="eyebrow" id="tourEyebrow">ОБУЧЕНИЕ</span>
+      <h2 id="tourTitle"></h2>
+      <p class="tour-lead" id="tourText"></p>
+      <div class="tour-tips" id="tourTips"></div>
+      <div class="tour-actions">
+        <button class="btn btn-quiet tour-skip" id="tourSkipBtn" type="button">Пропустить</button>
+        <div class="tour-nav-buttons">
+          <button class="btn btn-quiet" id="tourPrevBtn" type="button">Назад</button>
+          <button class="btn btn-accent" id="tourNextBtn" type="button">Далее</button>
+        </div>
+      </div>
+    </section>
+  </div>
 
   <template id="templateCardTpl"></template>
 </body>
