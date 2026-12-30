@@ -368,6 +368,34 @@
                       <label class="sr-only" for="negativeOutput">Negative prompt</label>
                       <textarea id="negativeOutput" class="negative-output" spellcheck="false"></textarea>
                     </div>
+
+                    <div class="translation-stage" id="translationStage" hidden>
+                      <div class="prompt-label-row translation-head">
+                        <span class="prompt-label prompt-label-translation">ПЕРЕВОД ДЛЯ ПРОВЕРКИ · RU</span>
+                        <div class="translation-tools">
+                          <button class="mini-copy" id="copyTranslationBtn" type="button" disabled>
+                            <svg><use href="#i-copy"></use></svg>
+                            <span>Копировать</span>
+                          </button>
+                          <button class="text-btn translation-retry" id="translateBtn" type="button">
+                            <svg><use href="#i-refresh"></use></svg>
+                            <span id="translateBtnLabel">Перевести</span>
+                          </button>
+                          <button class="text-btn" id="translationToggleBtn" type="button" aria-expanded="true">Скрыть</button>
+                        </div>
+                      </div>
+                      <div class="translation-body" id="translationBody">
+                        <div class="translation-status" id="translationStatus" role="status" aria-live="polite"></div>
+                        <label class="sr-only" for="translationOutput">Русский перевод промпта</label>
+                        <textarea id="translationOutput" class="prompt-output translation-output" readonly spellcheck="false"></textarea>
+                        <div class="translation-negative" id="translationNegativeWrap" hidden>
+                          <span class="prompt-label prompt-label-negative prompt-label-translation">NEGATIVE PROMPT · RU</span>
+                          <label class="sr-only" for="translationNegativeOutput">Русский перевод negative prompt</label>
+                          <textarea id="translationNegativeOutput" class="negative-output translation-output" readonly spellcheck="false"></textarea>
+                        </div>
+                        <p class="translation-note">Перевод для проверки. В целевую модель вставляйте английский промпт выше.</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -801,7 +829,7 @@
       </div>
       <div class="help-step">
         <span>04</span>
-        <div><h3>Создайте, проверьте и доработайте</h3><p>Готовый промпт можно редактировать вручную, попросить сделать короче или детальнее, скопировать и вставить в целевую модель. Каждая удачная версия попадает в историю.</p></div>
+        <div><h3>Создайте, проверьте и доработайте</h3><p>Готовый промпт можно прочитать в английском оригинале и в русском переводе, отредактировать вручную, попросить сделать короче или детальнее, скопировать и вставить в целевую модель. Каждая удачная версия попадает в историю.</p></div>
       </div>
     </div>
     <div class="help-note">

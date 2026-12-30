@@ -9,6 +9,6 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/catalog.test.mjs tests/prompt-builder.test.mjs tests/random-ideas.test.mjs"
+    "test": "node --test tests/catalog.test.mjs tests/prompt-builder.test.mjs tests/random-ideas.test.mjs tests/translation.test.mjs"
   }
 }

@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { getPublicCatalog } from './lib/catalog.mjs';
 import { TEMPLATES } from './lib/templates.mjs';
 import { prepareGeneration, buildOllamaChat, normalizeFinalOutput } from './lib/prompt-builder.mjs';
+import { buildTranslationChat, parseTranslationOutput } from './lib/translation.mjs';
 
 const APP_NAME = 'allprompt';
 const APP_VERSION = '1.0.0';
@@ -389,6 +390,96 @@ async function handleOllamaModels(req, res, url) {
   }
 }
 
+async function handleTranslate(req, res) {
+  if (!isSameOrigin(req)) {
+    sendError(res, httpError('Запрос отклонён: недопустимый источник.', 403, 'ORIGIN_DENIED'));
+    return;
+  }
+  const contentType = String(req.headers['content-type'] || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    sendError(res, httpError('Ожидается Content-Type: application/json.', 415, 'UNSUPPORTED_MEDIA_TYPE'));
+    return;
+  }
+  let payload;
+  try {
+    payload = await readJsonBody(req, 2 * 1024 * 1024);
+  } catch (error) {
+    sendError(res, error);
+    return;
+  }
+  let baseUrl;
+  let chatBody;
+  let hasNegative = false;
+  try {
+    baseUrl = normalizeBaseUrl(payload.baseUrl);
+    const negative = String(payload.negative ?? '').trim().slice(0, 20000);
+    hasNegative = Boolean(negative);
+    const requestedCtx = Number(payload.options?.numCtx);
+    const numCtx = [4096, 8192, 12288, 16384, 32768].includes(requestedCtx) ? requestedCtx : 8192;
+    chatBody = buildTranslationChat({
+      prompt: payload.prompt,
+      negative,
+      targetName: String(payload.targetName ?? '').trim().slice(0, 120),
+      taskLabel: String(payload.taskLabel ?? '').trim().slice(0, 120),
+      model: payload.model,
+      numCtx,
+    });
+  } catch (error) {
+    sendError(res, error);
+    return;
+  }
+
+  const abort = new AbortController();
+  let clientClosed = false;
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      clientClosed = true;
+      abort.abort();
+    }
+  });
+
+  try {
+    const response = await jsonRequest(joinApi(baseUrl, '/api/chat'), {
+      method: 'POST',
+      body: chatBody,
+      timeoutMs: 300000,
+      signal: abort.signal,
+      maxBytes: 8 * 1024 * 1024,
+    });
+    if (clientClosed || abort.signal.aborted) return;
+    if (response.status < 200 || response.status >= 300) {
+      const friendly = friendlyOllamaError(response.status, response.text, chatBody.model);
+      sendError(res, Object.assign(httpError(friendly.message, friendly.status, friendly.code), { detail: friendly.detail }));
+      return;
+    }
+    if (response.data?.error) {
+      const friendly = friendlyOllamaError(200, JSON.stringify({ error: response.data.error }), chatBody.model);
+      sendError(res, Object.assign(httpError(friendly.message, friendly.status, friendly.code), { detail: friendly.detail }));
+      return;
+    }
+    const content = String(response.data?.message?.content ?? response.data?.response ?? '');
+    const translation = parseTranslationOutput(content, { hasNegative });
+    if (!translation.prompt) {
+      sendError(res, httpError('Ollama вернула пустой перевод. Попробуйте ещё раз.', 502, 'TRANSLATION_EMPTY'));
+      return;
+    }
+    sendJson(res, 200, { ok: true, prompt: translation.prompt, negative: translation.negative });
+  } catch (error) {
+    if (clientClosed || abort.signal.aborted) return;
+    const timedOut = error?.message === 'timeout';
+    sendError(
+      res,
+      httpError(
+        timedOut
+          ? 'Перевод не успел завершиться. Попробуйте ещё раз.'
+          : `Не удалось подключиться к Ollama по адресу ${baseUrl}. Проверьте, что она запущена, и повторите попытку.`,
+        timedOut ? 504 : 502,
+        timedOut ? 'OLLAMA_TIMEOUT' : 'OLLAMA_UNREACHABLE',
+      ),
+    );
+  }
+}
+
 async function handleGenerate(req, res) {
   if (!isSameOrigin(req)) {
     sendError(res, httpError('Запрос отклонён: недопустимый источник.', 403, 'ORIGIN_DENIED'));
@@ -581,6 +672,10 @@ async function handleApi(req, res, url, pathname) {
   }
   if (pathname === '/api/generate' && req.method === 'POST') {
     await handleGenerate(req, res);
+    return true;
+  }
+  if (pathname === '/api/translate' && req.method === 'POST') {
+    await handleTranslate(req, res);
     return true;
   }
   if (pathname.startsWith('/api/')) {

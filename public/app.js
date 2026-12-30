@@ -45,6 +45,8 @@ let dragDepth = 0;
 let randomPreviewTimer = null;
 let lastRandomWords = '';
 let randomIdeaState = { mode: 'create', rawWords: '', idea: null };
+let translationAbort = null;
+let translationRequestSeq = 0;
 
 // ---------------------------------------------------------------------------
 // Утилиты
@@ -204,6 +206,12 @@ const state = {
   refsNotice: '',
   prompt: '',
   negative: '',
+  translation: '',
+  translationNegative: '',
+  translationStatus: 'idle',
+  translationError: '',
+  translationKey: '',
+  translationOpen: true,
   resultMeta: null,
   currentEntryId: null,
   stats: null,
@@ -389,6 +397,8 @@ function normalizeHistoryEntry(raw) {
       : [],
     prompt,
     negative: str(raw.negative, 20000).trim(),
+    translation: str(raw.translation, 30000).trim(),
+    translationNegative: str(raw.translationNegative, 20000).trim(),
     model: str(raw.model, 120),
     stats: normalizeStats(raw.stats),
   };
@@ -441,6 +451,10 @@ function draftSnapshot() {
     refsNotice: state.refsNotice,
     prompt: state.prompt,
     negative: state.negative,
+    translation: state.translation,
+    translationNegative: state.translationNegative,
+    translationKey: state.translationKey,
+    translationOpen: state.translationOpen !== false,
     resultMeta: state.resultMeta,
     currentEntryId: state.currentEntryId,
     stats: state.stats,
@@ -619,6 +633,12 @@ function applyDraftToState() {
   state.refsNotice = str(draft.refsNotice, 400);
   state.prompt = str(draft.prompt, 30000);
   state.negative = str(draft.negative, 20000);
+  state.translation = str(draft.translation, 30000);
+  state.translationNegative = str(draft.translationNegative, 20000);
+  state.translationKey = str(draft.translationKey, 60000);
+  state.translationStatus = state.translation || state.translationNegative ? 'ready' : 'idle';
+  state.translationError = '';
+  state.translationOpen = draft.translationOpen !== false;
   state.currentEntryId = draft.currentEntryId && state.history.some((entry) => entry.id === draft.currentEntryId)
     ? draft.currentEntryId
     : null;
@@ -998,6 +1018,191 @@ function negativeShouldShow() {
   return Boolean(meta?.supportsNegative);
 }
 
+function translationSourceKey(prompt = state.prompt, negative = state.negative) {
+  return `${prompt}\u0000${negative}`;
+}
+
+function abortTranslationRequest() {
+  translationRequestSeq += 1;
+  if (translationAbort) {
+    try {
+      translationAbort.abort();
+    } catch {
+      /* уже остановлено */
+    }
+    translationAbort = null;
+  }
+}
+
+function resetTranslation() {
+  abortTranslationRequest();
+  state.translation = '';
+  state.translationNegative = '';
+  state.translationStatus = 'idle';
+  state.translationError = '';
+  state.translationKey = '';
+  state.translationOpen = true;
+}
+
+function translationHasText() {
+  return Boolean(state.translation.trim() || state.translationNegative.trim());
+}
+
+function renderTranslation() {
+  if (!els.translationStage) return;
+  const show = Boolean(state.prompt.trim()) && !state.generating;
+  els.translationStage.hidden = !show;
+  if (!show) {
+    els.translationBody.hidden = true;
+    els.translationOutput.value = '';
+    els.translationNegativeOutput.value = '';
+    els.translationOutput.style.height = '';
+    els.translationNegativeOutput.style.height = '';
+    els.translationStatus.textContent = '';
+    els.translationStatus.className = 'translation-status';
+    return;
+  }
+
+  const key = translationSourceKey();
+  const ownsCurrent = Boolean(state.translationKey) && state.translationKey === key;
+  const hasText = translationHasText();
+  let status = state.translationStatus;
+  if (state.translationKey && !ownsCurrent) status = hasText ? 'stale' : 'idle';
+  if (status === 'loading' && !ownsCurrent) status = hasText ? 'stale' : 'idle';
+  if (status === 'error' && !ownsCurrent) status = hasText ? 'stale' : 'idle';
+  if (status === 'ready' && !hasText) status = 'idle';
+
+  const open = state.translationOpen !== false;
+  els.translationBody.hidden = !open;
+  els.translationToggleBtn.textContent = open ? 'Скрыть' : 'Показать';
+  els.translationToggleBtn.setAttribute('aria-expanded', String(open));
+  const readable = hasText && (status === 'ready' || status === 'stale');
+  els.translationOutput.value = readable ? state.translation : '';
+  els.translationNegativeOutput.value = readable ? state.translationNegative : '';
+  els.translationOutput.hidden = !readable || !state.translation.trim();
+  els.translationNegativeWrap.hidden = !readable || !state.translationNegative.trim();
+  els.translationOutput.style.height = '';
+  els.translationNegativeOutput.style.height = '';
+  if (readable && state.translation.trim()) autoGrow(els.translationOutput);
+  if (readable && state.translationNegative.trim()) autoGrow(els.translationNegativeOutput);
+
+  let statusText = '';
+  let statusClass = 'translation-status';
+  let showSpinner = false;
+  if (status === 'loading') {
+    statusText = 'Перевожу на русский…';
+    showSpinner = true;
+  } else if (status === 'error') {
+    statusText = state.translationError || 'Не удалось перевести промпт.';
+    statusClass += ' is-error';
+  } else if (status === 'stale') {
+    statusText = 'Промпт изменён — перевод устарел. Нажмите «Перевести заново».';
+    statusClass += ' is-stale';
+  } else if (status === 'idle') {
+    statusText = 'Перевод ещё не готов.';
+  }
+  els.translationStatus.className = statusClass;
+  els.translationStatus.hidden = !statusText;
+  els.translationStatus.innerHTML = `${showSpinner ? '<span class="mini-spinner" aria-hidden="true"></span>' : ''}${
+    statusText ? `<span>${escapeHtml(statusText)}</span>` : ''
+  }`;
+
+  els.copyTranslationBtn.hidden = !readable;
+  els.copyTranslationBtn.disabled = !readable || state.generating;
+  els.translateBtn.hidden = status === 'loading' || status === 'ready';
+  els.translateBtn.disabled = state.generating;
+  els.translateBtnLabel.textContent = status === 'stale' ? 'Перевести заново' : status === 'error' ? 'Повторить перевод' : 'Перевести';
+}
+
+async function translateCurrentPrompt({ force = false } = {}) {
+  if (state.generating || !state.prompt.trim()) return;
+  const prompt = state.prompt;
+  const negative = state.negative;
+  const key = translationSourceKey(prompt, negative);
+  if (!force && state.translationStatus === 'ready' && state.translationKey === key && translationHasText()) return;
+  if (state.translationStatus === 'loading' && state.translationKey === key) return;
+
+  abortTranslationRequest();
+  const seq = ++translationRequestSeq;
+  const controller = new AbortController();
+  translationAbort = controller;
+  const meta = state.resultMeta || currentOutputMeta();
+  state.translation = '';
+  state.translationNegative = '';
+  state.translationStatus = 'loading';
+  state.translationError = '';
+  state.translationKey = key;
+  state.translationOpen = true;
+  renderOutput();
+
+  try {
+    const response = await fetch('/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        baseUrl: state.settings.baseUrl,
+        model: meta?.model || state.genModel || state.settings.model,
+        prompt,
+        negative,
+        targetName: meta?.name || currentTarget()?.name || '',
+        taskLabel: meta?.taskLabel || currentTask()?.label || '',
+        options: { numCtx: Number(state.settings.numCtx) },
+      }),
+      signal: controller.signal,
+    });
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      /* тело ошибки не JSON */
+    }
+    if (!response.ok || !data?.ok) {
+      const info = data?.error;
+      const message = (info && (info.message || (typeof info === 'string' ? info : ''))) || `Сервер вернул ошибку ${response.status}.`;
+      throw new Error(message);
+    }
+    if (seq !== translationRequestSeq || translationSourceKey() !== key || state.generating) return;
+    state.translation = str(data.prompt, 30000).trim();
+    state.translationNegative = str(data.negative, 20000).trim();
+    if (!translationHasText()) throw new Error('Перевод получился пустым. Попробуйте ещё раз.');
+    state.translationStatus = 'ready';
+    state.translationError = '';
+    if (state.currentEntryId) {
+      const entry = state.history.find((item) => item.id === state.currentEntryId);
+      if (entry) {
+        entry.translation = state.translation;
+        entry.translationNegative = state.translationNegative;
+        saveHistory();
+      }
+    }
+    persistDraftNow();
+    renderOutput();
+    if (state.view === 'history' || state.view === 'favorites') renderLibrary();
+  } catch (error) {
+    if (error?.name === 'AbortError') return;
+    if (seq !== translationRequestSeq) return;
+    state.translationStatus = 'error';
+    state.translationError = error?.message || 'Не удалось перевести промпт.';
+    renderOutput();
+  } finally {
+    if (seq === translationRequestSeq) translationAbort = null;
+  }
+}
+
+async function copyCurrentTranslation(button = els.copyTranslationBtn) {
+  const readable = translationHasText() && (state.translationStatus === 'ready' || state.translationStatus === 'stale');
+  if (!readable || state.generating) return;
+  let text = state.translation;
+  if (state.translationNegative) text += `\n\nNEGATIVE PROMPT · RU:\n${state.translationNegative}`;
+  const ok = await copyText(text);
+  if (ok) {
+    flashCopied(button, button?.querySelector('span:last-child') || null, 'Скопировано');
+    showToast('Русский перевод скопирован. Для модели используйте английский промпт.', { type: 'success', duration: 3200 });
+  } else {
+    showToast('Не удалось скопировать перевод. Выделите текст и нажмите Ctrl+C.', { type: 'error' });
+  }
+}
+
 function syncOutputFields({ scrollToBottom = false } = {}) {
   const showResult = outputShowResult();
   if (!showResult) return;
@@ -1026,6 +1231,7 @@ function syncOutputFields({ scrollToBottom = false } = {}) {
   els.favoriteLabel.textContent = favorite ? 'В избранном' : 'В избранное';
   els.favoriteBtn.title = favorite ? 'Убрать из избранного' : 'Добавить в избранное';
 
+  renderTranslation();
   if (scrollToBottom) {
     els.outputBody.scrollTop = els.outputBody.scrollHeight;
   }
@@ -1047,6 +1253,7 @@ function renderOutput({ scrollToBottom = false } = {}) {
     els.negativeOutput.value = '';
     els.promptOutput.style.height = '';
     els.negativeOutput.style.height = '';
+    renderTranslation();
     return;
   }
   syncOutputFields({ scrollToBottom });
@@ -1671,6 +1878,12 @@ function snapshotForUndo() {
   return {
     prompt: state.prompt,
     negative: state.negative,
+    translation: state.translation,
+    translationNegative: state.translationNegative,
+    translationStatus: state.translationStatus,
+    translationError: state.translationError,
+    translationKey: state.translationKey,
+    translationOpen: state.translationOpen !== false,
     currentEntryId: state.currentEntryId,
     stats: state.stats,
     resultMeta: state.resultMeta,
@@ -1681,6 +1894,15 @@ function restoreUndoSnapshot(snapshot) {
   if (!snapshot) return;
   state.prompt = snapshot.prompt || '';
   state.negative = snapshot.negative || '';
+  state.translation = snapshot.translation || '';
+  state.translationNegative = snapshot.translationNegative || '';
+  state.translationStatus = snapshot.translationStatus || (state.translation || state.translationNegative ? 'ready' : 'idle');
+  if (state.translationStatus === 'loading') {
+    state.translationStatus = state.translation || state.translationNegative ? 'ready' : 'idle';
+  }
+  state.translationError = snapshot.translationError || '';
+  state.translationKey = snapshot.translationKey || '';
+  state.translationOpen = snapshot.translationOpen !== false;
   state.currentEntryId = snapshot.currentEntryId || null;
   state.stats = snapshot.stats || null;
   state.resultMeta = snapshot.resultMeta || null;
@@ -1798,6 +2020,7 @@ async function startGeneration(kind = 'generate', instruction = '') {
   state.resultMeta = metaFromTarget(target, task);
   state.prompt = '';
   state.negative = '';
+  resetTranslation();
   state.currentEntryId = null;
   state.stats = null;
 
@@ -1899,6 +2122,7 @@ async function startGeneration(kind = 'generate', instruction = '') {
     state.prompt = finalPrompt;
     state.negative = finalNegative;
     finishGenerationSuccess({ kind, stats: resultStats });
+    void translateCurrentPrompt();
   } catch (error) {
     if (error && error.name === 'AbortError') handleGenerationStopped(previous);
     else handleGenerationFailure(error, previous);
@@ -2068,6 +2292,8 @@ function createHistoryEntry({ favorite = false, prompt = state.prompt, negative 
   const refsMeta = task
     ? activeRefsForTask(task).map((ref, index) => ({ name: ref.name, role: effectiveRoleId(task, index, ref) }))
     : [];
+  const translationCurrent =
+    state.translationKey === translationSourceKey(String(prompt ?? '').trim(), String(negative ?? '').trim());
   return {
     id: nowId('p'),
     createdAt: Date.now(),
@@ -2089,6 +2315,8 @@ function createHistoryEntry({ favorite = false, prompt = state.prompt, negative 
     refsMeta,
     prompt: String(prompt ?? '').trim(),
     negative: String(negative ?? '').trim(),
+    translation: translationCurrent ? state.translation : '',
+    translationNegative: translationCurrent ? state.translationNegative : '',
     model: meta.model || state.genModel || state.settings.model,
     stats: normalizeStats(stats),
   };
@@ -2114,6 +2342,7 @@ function clearResultState({ clearUndo = true, hideStatus = true } = {}) {
   state.currentEntryId = null;
   state.stats = null;
   state.resultMeta = null;
+  resetTranslation();
   if (clearUndo) state.undoStack = [];
   if (hideStatus) hideGenStatus();
 }
@@ -2122,6 +2351,7 @@ function undoOutput() {
   if (state.generating) return;
   const snapshot = state.undoStack.pop();
   if (!snapshot) return;
+  abortTranslationRequest();
   restoreUndoSnapshot(snapshot);
   if (!state.resultMeta) {
     const target = currentTarget();
@@ -2609,6 +2839,13 @@ async function useHistoryEntry(entryId) {
   hideGenStatus();
   state.prompt = entry.prompt;
   state.negative = entry.negative;
+  abortTranslationRequest();
+  state.translation = entry.translation || '';
+  state.translationNegative = entry.translationNegative || '';
+  state.translationKey = state.translation || state.translationNegative ? translationSourceKey(entry.prompt, entry.negative) : '';
+  state.translationStatus = state.translation || state.translationNegative ? 'ready' : 'idle';
+  state.translationError = '';
+  state.translationOpen = true;
   state.currentEntryId = entry.id;
   state.resultMeta = {
     targetId: entry.target.id,
@@ -3560,16 +3797,20 @@ function handleRefAction(action, index) {
 
 function handleResultEdit() {
   if (state.generating) return;
+  abortTranslationRequest();
   const hasAny = Boolean(state.prompt.trim() || state.negative.trim());
   if (!hasAny) {
     state.currentEntryId = null;
     state.stats = null;
     state.resultMeta = null;
+    resetTranslation();
   } else if (state.currentEntryId) {
     const entry = state.history.find((item) => item.id === state.currentEntryId);
     if (entry) {
       entry.prompt = state.prompt;
       entry.negative = state.negative;
+      delete entry.translation;
+      delete entry.translationNegative;
       saveHistorySoon();
     }
   }
@@ -3806,6 +4047,13 @@ function bindEvents() {
   els.copyBtn.addEventListener('click', () => void copyCurrentPrompt(els.copyBtn, els.copyLabel));
   els.copyTopBtn.addEventListener('click', () => void copyCurrentPrompt(els.copyTopBtn, els.copyTopBtn.querySelector('span:last-child')));
   els.copyNegBtn.addEventListener('click', () => void copyCurrentNegative(els.copyNegBtn));
+  els.copyTranslationBtn.addEventListener('click', () => void copyCurrentTranslation(els.copyTranslationBtn));
+  els.translateBtn.addEventListener('click', () => void translateCurrentPrompt({ force: true }));
+  els.translationToggleBtn.addEventListener('click', () => {
+    state.translationOpen = state.translationOpen === false;
+    renderTranslation();
+    persistDraftSoon();
+  });
   els.favoriteBtn.addEventListener('click', () => void toggleFavoriteCurrent());
   els.downloadBtn.addEventListener('click', downloadCurrentPrompt);
   els.clearResultBtn.addEventListener('click', () => void clearCurrentResult());
@@ -4134,6 +4382,16 @@ function cacheElements() {
     streamSub: 'streamSub',
     negativeStage: 'negativeStage',
     negativeOutput: 'negativeOutput',
+    translationStage: 'translationStage',
+    translationBody: 'translationBody',
+    translationStatus: 'translationStatus',
+    translationOutput: 'translationOutput',
+    translationNegativeWrap: 'translationNegativeWrap',
+    translationNegativeOutput: 'translationNegativeOutput',
+    copyTranslationBtn: 'copyTranslationBtn',
+    translateBtn: 'translateBtn',
+    translateBtnLabel: 'translateBtnLabel',
+    translationToggleBtn: 'translationToggleBtn',
     copyTopBtn: 'copyTopBtn',
     copyNegBtn: 'copyNegBtn',
     outputActions: 'outputActions',
