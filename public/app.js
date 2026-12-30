@@ -1,6 +1,8 @@
 // AllPrompt — клиентская логика локальной студии промптов.
 // Никаких внешних библиотек: только DOM, fetch и localStorage.
 
+import { generateIdea, parseSeedWords, pickRandomSeedWords, RANDOM_SEED_SETS } from './random-ideas.js';
+
 const STORE = {
   settings: 'allprompt.settings.v1',
   draft: 'allprompt.draft.v1',
@@ -40,6 +42,9 @@ let generationTimer = null;
 let customDialogContext = null;
 let customDialogJustSaved = false;
 let dragDepth = 0;
+let randomPreviewTimer = null;
+let lastRandomWords = '';
+let randomIdeaState = { mode: 'create', rawWords: '', idea: null };
 
 // ---------------------------------------------------------------------------
 // Утилиты
@@ -743,6 +748,7 @@ function renderTarget() {
   els.targetTagline.textContent = target.tagline;
   els.targetTagline.title = target.description || '';
   els.taskHint.textContent = taskImagesHint(task);
+  els.randomIdeaBtn.hidden = target.category !== 'image';
   els.taskPills.innerHTML = target.tasks
     .map(
       (item) =>
@@ -3310,6 +3316,175 @@ function setTheme(choice) {
   applyTheme();
 }
 
+// ---------------------------------------------------------------------------
+// Случайная идея по словам
+// ---------------------------------------------------------------------------
+
+function randomTaskMode(task) {
+  return Number(task?.minImages) > 0 ? 'edit' : 'create';
+}
+
+function randomRefsReady(task) {
+  return state.refs.length >= (Number(task?.minImages) || 0);
+}
+
+function renderRandomPresets() {
+  els.randomPresets.innerHTML = RANDOM_SEED_SETS.map(
+    (set) =>
+      `<button class="seed-chip" type="button" data-seed-preset="${escapeHtml(set.join(', '))}">${escapeHtml(set.join(' · '))}</button>`,
+  ).join('');
+}
+
+function refreshRandomPreview({ allowFill = false } = {}) {
+  clearTimeout(randomPreviewTimer);
+  randomPreviewTimer = null;
+  const task = currentTask();
+  if (!task) return;
+  const mode = randomTaskMode(task);
+  let raw = els.randomWords.value.trim();
+  let words = parseSeedWords(raw);
+  if (!words.length) {
+    if (!allowFill) {
+      randomIdeaState = { mode, rawWords: raw, idea: null };
+      els.randomPreviewText.textContent = 'Введите слова или нажмите «Ещё вариант» — сцена появится здесь.';
+      return;
+    }
+    words = pickRandomSeedWords();
+    raw = words.join(', ');
+    els.randomWords.value = raw;
+  }
+  const idea = generateIdea({ mode, words });
+  randomIdeaState = { mode, rawWords: raw, idea };
+  lastRandomWords = raw;
+  els.randomPreviewText.textContent = idea.brief;
+  els.randomError.hidden = true;
+}
+
+function updateRandomDialogMode() {
+  const target = currentTarget();
+  const task = currentTask();
+  if (!target || !task) return;
+  const mode = randomTaskMode(task);
+  const needsRefs = Number(task.minImages) > 0;
+  const ready = randomRefsReady(task);
+  els.randomDialogTitle.textContent = mode === 'edit' ? 'Случайная правка' : 'Случайный промпт';
+  els.randomDialogDesc.textContent =
+    mode === 'edit'
+      ? 'Введите одно или несколько слов — соберу случайное изменение для референса, а Gemma напишет промпт под выбранную модель.'
+      : 'Введите одно или несколько слов — соберу случайную сцену, а Gemma напишет промпт под выбранную модель.';
+  els.randomPreviewLabel.textContent = mode === 'edit' ? 'Случайная правка' : 'Случайная идея';
+  els.randomFillBtn.textContent = mode === 'edit' ? 'Вставить правку' : 'Вставить идею';
+  els.randomGenerateBtn.hidden = needsRefs && !ready;
+  els.randomModeHint.textContent =
+    mode === 'edit'
+      ? ready
+        ? `${target.name} · ${task.label}. Референсы готовы — можно сразу создать промпт.`
+        : `${target.name} · ${task.label}. Сначала прикрепите референс; идею можно вставить и сейчас.`
+      : `${target.name} · ${task.label}.`;
+  els.randomError.hidden = true;
+}
+
+function openRandomDialog() {
+  if (state.generating) {
+    showToast('Сначала остановите генерацию.', { type: 'info' });
+    return;
+  }
+  const target = currentTarget();
+  const task = currentTask();
+  if (!target || !task) return;
+  if (target.category !== 'image') {
+    showToast('Рандом доступен для моделей изображений.', { type: 'info' });
+    return;
+  }
+  updateRandomDialogMode();
+  renderRandomPresets();
+  randomIdeaState = { mode: randomTaskMode(task), rawWords: '', idea: null };
+  els.randomWords.value = lastRandomWords || pickRandomSeedWords().join(', ');
+  refreshRandomPreview({ allowFill: true });
+  if (!els.randomDialog.open) els.randomDialog.showModal();
+  setTimeout(() => {
+    els.randomWords.focus();
+    els.randomWords.select();
+  }, 30);
+}
+
+function closeRandomDialog() {
+  clearTimeout(randomPreviewTimer);
+  randomPreviewTimer = null;
+  if (els.randomDialog?.open) els.randomDialog.close();
+}
+
+function applyRandomIdea({ autoGenerate = false } = {}) {
+  if (state.generating) {
+    closeRandomDialog();
+    showToast('Сначала остановите генерацию.', { type: 'info' });
+    return;
+  }
+  const target = currentTarget();
+  const task = currentTask();
+  if (!target || !task || target.category !== 'image') return;
+  const mode = randomTaskMode(task);
+  const raw = els.randomWords.value.trim();
+  if (!randomIdeaState.idea || randomIdeaState.mode !== mode || randomIdeaState.rawWords !== raw) {
+    refreshRandomPreview({ allowFill: true });
+  }
+  const idea = randomIdeaState.idea;
+  if (!idea) return;
+  const needsRefs = Number(task.minImages) > 0;
+  const ready = randomRefsReady(task);
+  const canGenerate = autoGenerate && (!needsRefs || ready);
+  const refsBlocked = autoGenerate && needsRefs && !ready;
+  const previous = { brief: state.brief, extra: state.extra };
+  state.brief = idea.brief;
+  state.extra = '';
+  lastRandomWords = raw || idea.words.join(', ');
+  closeRandomDialog();
+  els.briefInput.value = state.brief;
+  els.extraInput.value = '';
+  updateBriefCounter();
+  updateExtraState();
+  persistDraftNow();
+  const replaced = Boolean((previous.brief.trim() && previous.brief.trim() !== state.brief.trim()) || previous.extra.trim());
+  if (canGenerate) {
+    els.briefInput.focus();
+    els.briefInput.scrollTop = 0;
+    void startGeneration('generate');
+    return;
+  }
+  const message = refsBlocked
+    ? 'Случайная идея вставлена. Прикрепите референс и нажмите «Создать промпт».'
+    : replaced
+      ? 'Случайная идея вставлена. Прежний текст можно вернуть.'
+      : 'Случайная идея вставлена — можно создавать промпт.';
+  showToast(message, {
+    type: 'info',
+    duration: replaced || refsBlocked ? 5200 : 2800,
+    ...(replaced
+      ? {
+          actionLabel: 'Вернуть',
+          onAction: () => {
+            if (state.generating) return;
+            state.brief = previous.brief;
+            state.extra = previous.extra;
+            els.briefInput.value = previous.brief;
+            els.extraInput.value = previous.extra;
+            updateBriefCounter();
+            updateExtraState();
+            if (previous.extra.trim()) els.extraDetails.open = true;
+            persistDraftNow();
+          },
+        }
+      : {}),
+  });
+  els.briefInput.focus();
+  try {
+    els.briefInput.setSelectionRange(0, 0);
+  } catch {
+    /* поле могло быть не в фокусе */
+  }
+  els.briefInput.scrollTop = 0;
+}
+
 function fillExample() {
   if (state.generating) return;
   const target = currentTarget();
@@ -3463,6 +3638,36 @@ function bindEvents() {
 
   // Идея и детали
   els.exampleBtn.addEventListener('click', fillExample);
+  els.randomIdeaBtn.addEventListener('click', openRandomDialog);
+  els.randomCloseBtn.addEventListener('click', closeRandomDialog);
+  els.randomCancelBtn.addEventListener('click', closeRandomDialog);
+  els.randomDialog.addEventListener('click', (event) => {
+    if (event.target === els.randomDialog) closeRandomDialog();
+  });
+  els.randomDialog.addEventListener('close', () => {
+    clearTimeout(randomPreviewTimer);
+    randomPreviewTimer = null;
+  });
+  els.randomForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    applyRandomIdea({ autoGenerate: true });
+  });
+  els.randomFillBtn.addEventListener('click', () => applyRandomIdea({ autoGenerate: false }));
+  els.randomShuffleBtn.addEventListener('click', () => refreshRandomPreview({ allowFill: true }));
+  els.randomWords.addEventListener('input', () => {
+    clearTimeout(randomPreviewTimer);
+    randomPreviewTimer = setTimeout(() => {
+      randomPreviewTimer = null;
+      refreshRandomPreview({ allowFill: false });
+    }, 220);
+  });
+  els.randomPresets.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-seed-preset]');
+    if (!chip) return;
+    els.randomWords.value = chip.dataset.seedPreset;
+    refreshRandomPreview({ allowFill: false });
+    els.randomWords.focus();
+  });
   els.briefInput.addEventListener('input', () => {
     state.brief = els.briefInput.value;
     updateBriefCounter();
@@ -3871,6 +4076,23 @@ function cacheElements() {
     taskHint: 'taskHint',
     taskPills: 'taskPills',
     exampleBtn: 'exampleBtn',
+    randomIdeaBtn: 'randomIdeaBtn',
+    randomDialog: 'randomDialog',
+    randomForm: 'randomForm',
+    randomCloseBtn: 'randomCloseBtn',
+    randomCancelBtn: 'randomCancelBtn',
+    randomWords: 'randomWords',
+    randomPresets: 'randomPresets',
+    randomPreview: 'randomPreview',
+    randomPreviewLabel: 'randomPreviewLabel',
+    randomPreviewText: 'randomPreviewText',
+    randomShuffleBtn: 'randomShuffleBtn',
+    randomFillBtn: 'randomFillBtn',
+    randomGenerateBtn: 'randomGenerateBtn',
+    randomModeHint: 'randomModeHint',
+    randomError: 'randomError',
+    randomDialogTitle: 'randomDialogTitle',
+    randomDialogDesc: 'randomDialogDesc',
     briefInput: 'briefInput',
     briefCount: 'briefCount',
     extraDetails: 'extraDetails',

@@ -178,10 +178,16 @@
               <section class="panel idea-panel" id="ideaPanel" data-lock>
                 <div class="panel-head">
                   <span class="eyebrow">02 / ИДЕЯ</span>
-                  <button class="text-btn" id="exampleBtn" type="button" title="Подставить пример идеи">
-                    <svg><use href="#i-spark"></use></svg>
-                    Пример
-                  </button>
+                  <div class="idea-actions">
+                    <button class="text-btn" id="randomIdeaBtn" type="button" title="Случайная идея по одному или нескольким словам" hidden>
+                      <svg><use href="#i-sparkles"></use></svg>
+                      Рандом
+                    </button>
+                    <button class="text-btn" id="exampleBtn" type="button" title="Подставить пример идеи">
+                      <svg><use href="#i-spark"></use></svg>
+                      Пример
+                    </button>
+                  </div>
                 </div>
                 <label class="sr-only" for="briefInput">Описание идеи</label>
                 <textarea id="briefInput" class="brief-input" rows="5" maxlength="6000" placeholder="Опишите, что должно произойти…"></textarea>
@@ -706,6 +712,50 @@
     </form>
   </dialog>
 
+  <!-- Случайный промпт -->
+  <dialog class="modal modal-medium" id="randomDialog" aria-labelledby="randomDialogTitle">
+    <form id="randomForm" novalidate>
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">РАНДОМ</span>
+          <h2 id="randomDialogTitle">Случайный промпт</h2>
+          <p id="randomDialogDesc">Введите одно или несколько слов — соберу случайную сцену, а Gemma напишет промпт под выбранную модель.</p>
+        </div>
+        <button class="icon-btn" id="randomCloseBtn" type="button" aria-label="Закрыть">
+          <svg><use href="#i-x"></use></svg>
+        </button>
+      </div>
+      <div class="random-form">
+        <label class="form-field" for="randomWords">
+          <span>Слова <em>от 1 до 8 слов или коротких фраз</em></span>
+          <input id="randomWords" type="text" maxlength="160" autocomplete="off" placeholder="например: кот, маяк, дождь">
+          <small class="field-help">Слова можно перечислить через запятую или пробел. Словосочетание пишите через запятую — оно останется одним мотивом.</small>
+        </label>
+        <div class="seed-presets" id="randomPresets" aria-label="Готовые наборы слов"></div>
+        <div class="random-preview" id="randomPreview" aria-live="polite">
+          <div class="random-preview-head">
+            <span class="random-preview-label" id="randomPreviewLabel">Случайная идея</span>
+            <button class="text-btn" id="randomShuffleBtn" type="button" title="Пересобрать сцену с теми же словами">
+              <svg><use href="#i-refresh"></use></svg>
+              Ещё вариант
+            </button>
+          </div>
+          <p id="randomPreviewText"></p>
+        </div>
+        <p class="field-help">Свет, палитру, ракурс и настроение выберет случай. Формат кадра, стиль и язык из «Кадра» останутся прежними.</p>
+      </div>
+      <div class="form-error" id="randomError" role="alert" hidden></div>
+      <div class="modal-foot">
+        <span class="field-help" id="randomModeHint"></span>
+        <div class="modal-buttons">
+          <button class="btn btn-quiet" id="randomCancelBtn" type="button">Отмена</button>
+          <button class="btn btn-quiet" id="randomFillBtn" type="button">Вставить идею</button>
+          <button class="btn btn-accent" id="randomGenerateBtn" type="submit">Создать промпт</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Подтверждение -->
   <dialog class="modal modal-small" id="confirmDialog" aria-labelledby="confirmTitle">
     <div class="modal-head">
@@ -743,7 +793,7 @@
       </div>
       <div class="help-step">
         <span>02</span>
-        <div><h3>Опишите идею простыми словами</h3><p>Не нужно помнить синтаксис. Напишите, что происходит, что важно сохранить, какие реплики или надписи должны быть точными. Gemma 4 превратит это в структуру.</p></div>
+        <div><h3>Опишите идею простыми словами</h3><p>Не нужно помнить синтаксис. Напишите, что происходит, что важно сохранить, какие реплики или надписи должны быть точными. Для изображений можно нажать «Рандом» и получить случайную сцену из одного или нескольких слов. Gemma 4 превратит идею в структуру.</p></div>
       </div>
       <div class="help-step">
         <span>03</span>
