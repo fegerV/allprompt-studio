@@ -1,4 +1,4 @@
-// AllPrompt — клиентская логика локальной студии промптов.
+// AllPrompt Studio — клиентская логика локальной студии промптов.
 // Никаких внешних библиотек: только DOM, fetch и localStorage.
 
 import { generateIdea, parseSeedWords, pickRandomSeedWords, RANDOM_SEED_SETS } from './random-ideas.js';
@@ -185,6 +185,8 @@ const state = {
   ollama: {
     status: 'checking',
     models: [],
+    loaded: [],
+    loadedSupported: false,
     version: '',
     error: '',
     baseUrl: DEFAULT_BASE,
@@ -729,6 +731,7 @@ function renderChrome() {
 function renderSidebar() {
   els.navHistoryCount.textContent = String(state.history.length);
   els.navFavoritesCount.textContent = String(state.history.filter((entry) => entry.favorite).length);
+  if (els.appVersion) els.appVersion.textContent = state.catalog?.version || '1.1.0';
   els.newPromptBtn.disabled = state.generating;
   const target = currentTarget();
   if (target) {
@@ -897,7 +900,7 @@ function renderRefs() {
     <p class="refs-lead">${refsLeadMarkup(task)}</p>
     ${notice}
     <div class="refs-grid">${cards}${addTile}</div>
-    <p class="refs-note">${icon('info')}<span>Gemma 4 смотрит на референсы локально. В целевую модель прикрепите эти файлы отдельно — AllPrompt пишет только текстовый промпт.</span></p>
+    <p class="refs-note">${icon('info')}<span>Gemma 4 смотрит на референсы локально. В целевую модель прикрепите эти файлы отдельно — AllPrompt Studio пишет только текстовый промпт.</span></p>
   `;
   els.refsPanel.classList.remove('is-dragging');
   els.refsPanel.dataset.targetName = target?.name || '';
@@ -1134,6 +1137,7 @@ async function translateCurrentPrompt({ force = false } = {}) {
   state.translationKey = key;
   state.translationOpen = true;
   renderOutput();
+  if (state.view === 'settings') renderModelMemory();
 
   try {
     const response = await fetch('/api/translate', {
@@ -1177,6 +1181,7 @@ async function translateCurrentPrompt({ force = false } = {}) {
     }
     persistDraftNow();
     renderOutput();
+    if (state.view === 'settings') renderModelMemory();
     if (state.view === 'history' || state.view === 'favorites') renderLibrary();
   } catch (error) {
     if (error?.name === 'AbortError') return;
@@ -1184,6 +1189,7 @@ async function translateCurrentPrompt({ force = false } = {}) {
     state.translationStatus = 'error';
     state.translationError = error?.message || 'Не удалось перевести промпт.';
     renderOutput();
+    if (state.view === 'settings') renderModelMemory();
   } finally {
     if (seq === translationRequestSeq) translationAbort = null;
   }
@@ -1325,6 +1331,7 @@ function renderGenerationControls() {
   });
   els.promptOutput.readOnly = generating;
   els.negativeOutput.readOnly = generating;
+  if (state.view === 'settings') renderModelMemory();
 }
 
 function renderAll() {
@@ -1519,7 +1526,7 @@ function renderTemplates() {
       const accent = safeColor(target.accent);
       const needsImage = templateNeedsImage(template);
       return `<article class="template-card">
-        <div class="tcover tcover-${escapeHtml(template.art)}">${coverDecor(template.art)}<span class="tcover-kicker">${escapeHtml(template.kicker || 'ALLPROMPT')}</span></div>
+        <div class="tcover tcover-${escapeHtml(template.art)}">${coverDecor(template.art)}<span class="tcover-kicker">${escapeHtml(template.kicker || 'ALLPROMPT STUDIO')}</span></div>
         <div class="template-body">
           <div class="template-top">
             <span class="template-category">${escapeHtml(categoryLabel(category))}</span>
@@ -1645,6 +1652,96 @@ function renderSettings() {
   els.infoOllamaBase.textContent = state.settings.baseUrl;
   if (els.settingsModels) {
     // Ничего дополнительно: список уже отрисован выше.
+  }
+  renderModelMemory();
+}
+
+function renderModelMemory() {
+  if (!els.modelMemoryStatus || !els.unloadModelBtn) return;
+  const info = state.ollama || {};
+  const loaded = Array.isArray(info.loaded) ? info.loaded : [];
+  const loadedNames = loaded.map((item) => item.name).filter(Boolean);
+  const selected = state.settings.model;
+  const selectedLoaded = loadedNames.includes(selected);
+  const busy = state.generating || state.translationStatus === 'loading';
+  let text = '';
+  let canUnload = false;
+
+  if (info.status === 'checking') {
+    text = 'Проверяю, какие модели сейчас в памяти…';
+  } else if (info.status !== 'online') {
+    text = 'Ollama недоступна — выгрузка невозможна.';
+  } else if (!info.loadedSupported) {
+    text = 'Список загруженных моделей недоступен. Выгрузку выбранной модели можно выполнить принудительно.';
+    canUnload = true;
+  } else if (!loadedNames.length) {
+    text = 'В памяти Ollama сейчас нет загруженных моделей.';
+  } else if (!selectedLoaded) {
+    text = `В памяти: ${loadedNames.join(', ')}. Выбранная модель ${selected} не загружена.`;
+  } else {
+    text = `В памяти: ${loadedNames.join(', ')}.`;
+    canUnload = true;
+  }
+
+  if (busy && canUnload) {
+    text += ' Дождитесь окончания генерации или перевода.';
+  }
+  els.modelMemoryStatus.textContent = text;
+  els.unloadModelBtn.disabled = !canUnload || busy;
+  els.unloadModelBtn.classList.toggle('is-ready', canUnload && !busy);
+  if (!els.unloadModelBtn.classList.contains('is-busy')) {
+    els.unloadModelLabel.textContent = 'Выгрузить из памяти';
+  }
+}
+
+async function unloadSelectedModel() {
+  if (state.generating) {
+    showToast('Сначала дождитесь окончания генерации.', { type: 'info' });
+    return;
+  }
+  if (state.translationStatus === 'loading') {
+    showToast('Дождитесь окончания перевода — модель сейчас занята.', { type: 'info' });
+    return;
+  }
+  if (state.ollama.status !== 'online') {
+    showToast('Ollama недоступна. Проверьте подключение и повторите попытку.', { type: 'error' });
+    return;
+  }
+  if (els.unloadModelBtn.disabled) return;
+  const model = state.settings.model;
+  if (!model) return;
+
+  const button = els.unloadModelBtn;
+  button.classList.add('is-busy');
+  button.disabled = true;
+  els.unloadModelLabel.textContent = 'Выгружаю…';
+  try {
+    const response = await fetch('/api/ollama/unload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ baseUrl: state.settings.baseUrl, model }),
+    });
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      /* тело ошибки не JSON */
+    }
+    if (!response.ok || !data?.ok) {
+      const info = data?.error;
+      const message = (info && (info.message || (typeof info === 'string' ? info : ''))) || `Сервер вернул ошибку ${response.status}.`;
+      throw new Error(message);
+    }
+    showToast(`Модель ${model} выгружена из памяти. Следующий промпт загрузит её заново.`, {
+      type: 'success',
+      duration: 5200,
+    });
+  } catch (error) {
+    showToast(error?.message || 'Не удалось выгрузить модель из памяти.', { type: 'error', duration: 7000 });
+  } finally {
+    button.classList.remove('is-busy');
+    els.unloadModelLabel.textContent = 'Выгрузить из памяти';
+    await refreshOllama({ notify: false });
   }
 }
 
@@ -2453,7 +2550,7 @@ function downloadCurrentPrompt() {
   const meta = currentOutputMeta();
   let content = state.prompt;
   if (state.negative) content += `\n\nNEGATIVE PROMPT:\n${state.negative}`;
-  downloadTextFile(`allprompt-${slugify(meta?.name || 'prompt')}-${timestampForFile()}.txt`, content);
+  downloadTextFile(`allprompt-studio-${slugify(meta?.name || 'prompt')}-${timestampForFile()}.txt`, content);
   showToast('Файл с промптом скачан.', { type: 'success', duration: 2600 });
 }
 
@@ -2550,7 +2647,7 @@ function setView(view, { skipHash = false } = {}) {
   }
   closeSidebar();
   els.mainContent.scrollTop = 0;
-  document.title = `${VIEW_META[view].title} — AllPrompt`;
+  document.title = `${VIEW_META[view].title} — AllPrompt Studio`;
   renderChrome();
   renderSidebar();
   renderCurrentView();
@@ -2558,6 +2655,7 @@ function setView(view, { skipHash = false } = {}) {
     renderOutput();
     renderGenerationControls();
   }
+  if (changed && view === 'settings') void refreshOllama({ notify: false });
 }
 
 async function replaceDraftGuard() {
@@ -2937,12 +3035,13 @@ async function clearAllHistory() {
 
 function exportHistoryFile() {
   const payload = {
-    app: 'AllPrompt',
+    app: 'AllPrompt Studio',
     version: 1,
+    appVersion: state.catalog?.version || '',
     exportedAt: new Date().toISOString(),
     entries: state.history,
   };
-  downloadTextFile(`allprompt-history-${timestampForFile()}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+  downloadTextFile(`allprompt-studio-history-${timestampForFile()}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
   showToast(
     state.history.length ? `Экспортировано записей: ${state.history.length}.` : 'История пуста, но файл резервной копии создан.',
     { type: 'success', duration: 2800 },
@@ -2964,7 +3063,7 @@ async function importHistoryFile(file) {
   }
   const rawEntries = Array.isArray(payload) ? payload : Array.isArray(payload?.entries) ? payload.entries : null;
   if (!rawEntries) {
-    showToast('В файле не найден список записей AllPrompt.', { type: 'error' });
+    showToast('В файле не найден список записей AllPrompt Studio.', { type: 'error' });
     return;
   }
   const existing = new Set(state.history.map((entry) => entry.id));
@@ -3109,7 +3208,7 @@ async function refreshOllama({ notify = false } = {}) {
   ollamaRequestSeq += 1;
   const seq = ollamaRequestSeq;
   const baseUrl = state.settings.baseUrl;
-  state.ollama = { status: 'checking', models: [], version: '', error: '', baseUrl };
+  state.ollama = { status: 'checking', models: [], loaded: [], loadedSupported: false, version: '', error: '', baseUrl };
   renderOllamaChrome();
   renderGenerationControls();
   if (state.view === 'settings') renderSettings();
@@ -3119,7 +3218,7 @@ async function refreshOllama({ notify = false } = {}) {
     const response = await fetch(`/api/ollama/models?base=${encodeURIComponent(baseUrl)}`, { headers: { Accept: 'application/json' } });
     data = await response.json();
   } catch {
-    data = { ok: false, error: 'Не удалось связаться с локальным сервером AllPrompt. Проверьте, что приложение запущено.' };
+    data = { ok: false, error: 'Не удалось связаться с локальным сервером AllPrompt Studio. Проверьте, что приложение запущено.' };
   }
   if (seq !== ollamaRequestSeq) return;
 
@@ -3127,6 +3226,8 @@ async function refreshOllama({ notify = false } = {}) {
     state.ollama = {
       status: 'offline',
       models: [],
+      loaded: [],
+      loadedSupported: false,
       version: '',
       error: data?.error || 'Ollama недоступна.',
       baseUrl,
@@ -3161,6 +3262,8 @@ async function refreshOllama({ notify = false } = {}) {
   state.ollama = {
     status: 'online',
     models,
+    loaded: Array.isArray(data.loaded) ? data.loaded : [],
+    loadedSupported: Boolean(data.loadedSupported),
     version: data.version || '',
     error: '',
     baseUrl: normalizedBase,
@@ -4157,6 +4260,7 @@ function bindEvents() {
   // Настройки
   els.ollamaUrlForm.addEventListener('submit', (event) => void submitOllamaUrl(event));
   els.settingsRefreshModels.addEventListener('click', () => void refreshOllama({ notify: true }));
+  els.unloadModelBtn.addEventListener('click', () => void unloadSelectedModel());
   els.settingsModels.addEventListener('click', (event) => {
     const row = event.target.closest('[data-model-name]');
     if (row) void selectOllamaModel(row.dataset.modelName);
@@ -4295,6 +4399,7 @@ function cacheElements() {
     sideTargetName: 'sideTargetName',
     sideTargetMeta: 'sideTargetMeta',
     sideRecent: 'sideRecent',
+    appVersion: 'appVersion',
     ollamaCardBtn: 'ollamaCardBtn',
     ollamaCardDot: 'ollamaCardDot',
     ollamaCardState: 'ollamaCardState',
@@ -4423,6 +4528,9 @@ function cacheElements() {
     ollamaCheckBtn: 'ollamaCheckBtn',
     settingsRefreshModels: 'settingsRefreshModels',
     settingsModels: 'settingsModels',
+    modelMemoryStatus: 'modelMemoryStatus',
+    unloadModelBtn: 'unloadModelBtn',
+    unloadModelLabel: 'unloadModelLabel',
     installHint: 'installHint',
     installCommand: 'installCommand',
     copyInstallBtn: 'copyInstallBtn',
@@ -4472,7 +4580,7 @@ function cacheElements() {
   els = {};
   for (const [key, id] of Object.entries(ids)) {
     const node = document.getElementById(id);
-    if (!node) console.warn(`[AllPrompt] Не найден элемент #${id}`);
+    if (!node) console.warn(`[AllPrompt Studio] Не найден элемент #${id}`);
     els[key] = node;
   }
 }
@@ -4493,7 +4601,7 @@ async function init() {
     if (!response.ok) throw new Error(`Сервер вернул код ${response.status}.`);
     state.catalog = await response.json();
   } catch (error) {
-    showFatalError(`Каталог моделей не загрузился. ${error?.message || 'Проверьте, что локальный сервер AllPrompt запущен.'}`);
+    showFatalError(`Каталог моделей не загрузился. ${error?.message || 'Проверьте, что локальный сервер AllPrompt Studio запущен.'}`);
     return;
   }
 

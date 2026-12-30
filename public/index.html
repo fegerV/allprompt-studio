@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AllPrompt — локальная студия промптов</title>
-  <meta name="description" content="AllPrompt — локальная веб-студия промптов для видео- и имидж-моделей. Работает на Ollama и Gemma 4.">
+  <title>AllPrompt Studio — локальная студия промптов</title>
+  <meta name="description" content="AllPrompt Studio — локальная веб-студия промптов для видео- и имидж-моделей. Работает на Ollama и Gemma 4.">
   <meta name="theme-color" content="#0c0f0d">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
@@ -35,6 +35,7 @@
     <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4 18.5v1A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-1"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-eject" viewBox="0 0 24 24"><path d="m12 5 8 9H4l8-9ZM5 18h14"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M4 12h9.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8.2A7.5 7.5 0 0 1 19 9l1 3M18 15.8A7.5 7.5 0 0 1 5 15l-1-3"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
@@ -46,13 +47,13 @@
   </svg>
 
   <div class="app" id="app">
-    <aside class="sidebar" id="sidebar" aria-label="Навигация AllPrompt">
+    <aside class="sidebar" id="sidebar" aria-label="Навигация AllPrompt Studio">
       <div class="sidebar-top">
-        <a class="brand" href="#studio" aria-label="AllPrompt — в конструктор">
+        <a class="brand" href="#studio" aria-label="AllPrompt Studio — в конструктор">
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 32 32"><path d="M16 4.5v23M5.5 10.2l21 11.6M26.5 10.2l-21 11.6"/><circle cx="16" cy="16" r="3.6" fill="currentColor" stroke="none"/></svg>
           </span>
-          <span class="brand-name"><span>All</span><em>Prompt</em></span>
+          <span class="brand-name"><span>All</span><em>Prompt</em><span class="brand-studio">Studio</span></span>
         </a>
         <p class="brand-tagline">Локальная студия промптов</p>
       </div>
@@ -116,7 +117,7 @@
           <svg><use href="#i-sliders"></use></svg>
           <span>Настройки</span>
         </button>
-        <p class="side-version">AllPrompt 1.0 <span>·</span> всё остаётся на ПК</p>
+        <p class="side-version">AllPrompt Studio <span id="appVersion">1.1.0</span> <span>·</span> всё остаётся на ПК</p>
       </div>
     </aside>
     <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="Закрыть меню" hidden></button>
@@ -504,7 +505,7 @@
                   <span class="settings-status" id="settingsConnectionBadge"></span>
                 </div>
                 <h2>Ollama на этом компьютере</h2>
-                <p class="settings-lead">AllPrompt обращается к Ollama через небольшой локальный сервер. Ваш браузер не отправляет данные сторонним сервисам.</p>
+                <p class="settings-lead">AllPrompt Studio обращается к Ollama через небольшой локальный сервер. Ваш браузер не отправляет данные сторонним сервисам.</p>
                 <div class="conn-box" id="settingsConnection"></div>
                 <form class="url-form" id="ollamaUrlForm" novalidate>
                   <label for="ollamaUrlInput">Адрес API Ollama</label>
@@ -531,6 +532,16 @@
                   <span>Нужной модели нет? Установите её в терминале:</span>
                   <code id="installCommand">ollama pull gemma4:12b</code>
                   <button class="mini-copy" id="copyInstallBtn" type="button"><svg><use href="#i-copy"></use></svg><span>Копировать</span></button>
+                </div>
+                <div class="memory-control" id="modelMemoryControl">
+                  <div class="memory-copy">
+                    <strong>Модель в памяти</strong>
+                    <p id="modelMemoryStatus">Проверяю загруженные модели…</p>
+                  </div>
+                  <button class="btn btn-quiet memory-button" id="unloadModelBtn" type="button" disabled title="Освободить видеопамять. Следующий промпт снова загрузит модель.">
+                    <svg><use href="#i-eject"></use></svg>
+                    <span id="unloadModelLabel">Выгрузить из памяти</span>
+                  </button>
                 </div>
               </section>
 
@@ -640,7 +651,7 @@
                 <ul class="info-list">
                   <li>Идея, референсы и запрос к модели идут по адресу <code id="infoOllamaBase">http://127.0.0.1:11434</code> — только туда, куда вы указали.</li>
                   <li>Сгенерированный промпт никуда не отправляется автоматически: вы копируете его и вставляете в Veo, Kling, Midjourney или другую модель сами.</li>
-                  <li>Референсы анализирует Gemma 4. В отличие от оригинала, оригиналы изображений и видео в целевую модель AllPrompt не загружает.</li>
+                  <li>Референсы анализирует Gemma 4. В отличие от оригинала, оригиналы изображений и видео в целевую модель AllPrompt Studio не загружает.</li>
                   <li>API-ключи не нужны и не запрашиваются.</li>
                 </ul>
               </section>
@@ -825,7 +836,7 @@
       </div>
       <div class="help-step">
         <span>03</span>
-        <div><h3>Добавьте референсы, если они нужны</h3><p>Для режимов «Первый кадр», «Референсы» и «Редактировать» прикрепите изображения. В редактировании порядок референсов важен: у большинства моделей первый файл задаёт исходный кадр, а следующие несут одежду, объект или стиль. Gemma 4 посмотрит на них локально. В саму целевую модель файлы нужно загрузить отдельно — AllPrompt пишет только текст промпта.</p></div>
+        <div><h3>Добавьте референсы, если они нужны</h3><p>Для режимов «Первый кадр», «Референсы» и «Редактировать» прикрепите изображения. В редактировании порядок референсов важен: у большинства моделей первый файл задаёт исходный кадр, а следующие несут одежду, объект или стиль. Gemma 4 посмотрит на них локально. В саму целевую модель файлы нужно загрузить отдельно — AllPrompt Studio пишет только текст промпта.</p></div>
       </div>
       <div class="help-step">
         <span>04</span>

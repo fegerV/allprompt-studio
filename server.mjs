@@ -11,8 +11,19 @@ import { prepareGeneration, buildOllamaChat, normalizeFinalOutput } from './lib/
 import { buildTranslationChat, parseTranslationOutput } from './lib/translation.mjs';
 
 const APP_NAME = 'allprompt';
-const APP_VERSION = '1.0.0';
+const APP_DISPLAY_NAME = 'AllPrompt Studio';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+function readAppVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+    return String(pkg.version || '0.0.0');
+  } catch {
+    return '0.0.0';
+  }
+}
+
+const APP_VERSION = readAppVersion();
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DEFAULT_PORT = 8787;
 const DEFAULT_OLLAMA = 'http://127.0.0.1:11434';
@@ -196,7 +207,7 @@ function friendlyOllamaError(status, text, model) {
       status: 507,
       code: 'OLLAMA_MEMORY',
       message:
-        'Ollama не смогла загрузить модель: не хватает памяти. Закройте другие GPU-приложения или уменьшите размер контекста в настройках AllPrompt.',
+        'Ollama не смогла загрузить модель: не хватает памяти. Закройте другие GPU-приложения или уменьшите размер контекста в настройках AllPrompt Studio.',
       detail,
     };
   }
@@ -344,9 +355,10 @@ async function handleOllamaModels(req, res, url) {
   }
   const signal = AbortSignal.timeout(9000);
   try {
-    const [tags, version] = await Promise.all([
+    const [tags, version, ps] = await Promise.all([
       jsonRequest(joinApi(baseUrl, '/api/tags'), { timeoutMs: 8000, signal }),
       jsonRequest(joinApi(baseUrl, '/api/version'), { timeoutMs: 8000, signal }).catch(() => null),
+      jsonRequest(joinApi(baseUrl, '/api/ps'), { timeoutMs: 8000, signal }).catch(() => null),
     ]);
     if (tags.status < 200 || tags.status >= 300 || !tags.data) {
       const detail = compactOllamaError(tags.text);
@@ -371,11 +383,24 @@ async function handleOllamaModels(req, res, url) {
         },
       }))
       .filter((item) => item.name);
+    const loadedSupported = Boolean(ps && ps.status >= 200 && ps.status < 300 && ps.data);
+    const loaded = loadedSupported && Array.isArray(ps.data.models)
+      ? ps.data.models
+          .map((item) => ({
+            name: String(item.name || item.model || ''),
+            size: Number(item.size) || 0,
+            sizeVram: Number(item.size_vram) || 0,
+            expiresAt: item.expires_at || '',
+          }))
+          .filter((item) => item.name)
+      : [];
     sendJson(res, 200, {
       ok: true,
       baseUrl,
       version: version?.data?.version || '',
       models,
+      loaded,
+      loadedSupported,
     });
   } catch (error) {
     const timedOut = error?.message === 'timeout' || error?.name === 'TimeoutError' || error?.name === 'AbortError';
@@ -472,6 +497,73 @@ async function handleTranslate(req, res) {
       httpError(
         timedOut
           ? 'Перевод не успел завершиться. Попробуйте ещё раз.'
+          : `Не удалось подключиться к Ollama по адресу ${baseUrl}. Проверьте, что она запущена, и повторите попытку.`,
+        timedOut ? 504 : 502,
+        timedOut ? 'OLLAMA_TIMEOUT' : 'OLLAMA_UNREACHABLE',
+      ),
+    );
+  }
+}
+
+async function handleOllamaUnload(req, res) {
+  if (!isSameOrigin(req)) {
+    sendError(res, httpError('Запрос отклонён: недопустимый источник.', 403, 'ORIGIN_DENIED'));
+    return;
+  }
+  const contentType = String(req.headers['content-type'] || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    sendError(res, httpError('Ожидается Content-Type: application/json.', 415, 'UNSUPPORTED_MEDIA_TYPE'));
+    return;
+  }
+  let baseUrl;
+  let model;
+  try {
+    const payload = await readJsonBody(req, 64 * 1024);
+    baseUrl = normalizeBaseUrl(payload.baseUrl);
+    model = String(payload.model ?? '').trim();
+    if (!model) throw httpError('Не выбрана модель Ollama.', 400, 'MODEL_EMPTY');
+  } catch (error) {
+    sendError(res, error);
+    return;
+  }
+
+  const abort = new AbortController();
+  let clientClosed = false;
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      clientClosed = true;
+      abort.abort();
+    }
+  });
+
+  try {
+    const response = await jsonRequest(joinApi(baseUrl, '/api/generate'), {
+      method: 'POST',
+      body: { model, keep_alive: 0, stream: false },
+      timeoutMs: 60000,
+      signal: abort.signal,
+      maxBytes: 2 * 1024 * 1024,
+    });
+    if (clientClosed || abort.signal.aborted) return;
+    if (response.status < 200 || response.status >= 300) {
+      const friendly = friendlyOllamaError(response.status, response.text, model);
+      sendError(res, Object.assign(httpError(friendly.message, friendly.status, friendly.code), { detail: friendly.detail }));
+      return;
+    }
+    if (response.data?.error) {
+      const friendly = friendlyOllamaError(200, JSON.stringify({ error: response.data.error }), model);
+      sendError(res, Object.assign(httpError(friendly.message, friendly.status, friendly.code), { detail: friendly.detail }));
+      return;
+    }
+    sendJson(res, 200, { ok: true, model, unloaded: true });
+  } catch (error) {
+    if (clientClosed || abort.signal.aborted) return;
+    const timedOut = error?.message === 'timeout';
+    sendError(
+      res,
+      httpError(
+        timedOut
+          ? 'Ollama не ответила вовремя при выгрузке модели. Попробуйте ещё раз.'
           : `Не удалось подключиться к Ollama по адресу ${baseUrl}. Проверьте, что она запущена, и повторите попытку.`,
         timedOut ? 504 : 502,
         timedOut ? 'OLLAMA_TIMEOUT' : 'OLLAMA_UNREACHABLE',
@@ -659,11 +751,11 @@ async function handleGenerate(req, res) {
 
 async function handleApi(req, res, url, pathname) {
   if (pathname === '/api/health' && req.method === 'GET') {
-    sendJson(res, 200, { ok: true, app: APP_NAME, name: 'AllPrompt', version: APP_VERSION });
+    sendJson(res, 200, { ok: true, app: APP_NAME, name: APP_DISPLAY_NAME, version: APP_VERSION });
     return true;
   }
   if (pathname === '/api/catalog' && req.method === 'GET') {
-    sendJson(res, 200, getPublicCatalog(TEMPLATES));
+    sendJson(res, 200, { ...getPublicCatalog(TEMPLATES), appName: APP_DISPLAY_NAME, version: APP_VERSION });
     return true;
   }
   if (pathname === '/api/ollama/models' && req.method === 'GET') {
@@ -676,6 +768,10 @@ async function handleApi(req, res, url, pathname) {
   }
   if (pathname === '/api/translate' && req.method === 'POST') {
     await handleTranslate(req, res);
+    return true;
+  }
+  if (pathname === '/api/ollama/unload' && req.method === 'POST') {
+    await handleOllamaUnload(req, res);
     return true;
   }
   if (pathname.startsWith('/api/')) {
@@ -702,7 +798,7 @@ const server = http.createServer(async (req, res) => {
     }
     sendError(res, httpError('Метод не поддерживается.', 405, 'METHOD_NOT_ALLOWED'));
   } catch (error) {
-    console.error('[AllPrompt] Ошибка запроса:', error?.message || error);
+    console.error('[AllPrompt Studio] Ошибка запроса:', error?.message || error);
     if (!res.headersSent) sendError(res, httpError('Внутренняя ошибка сервера.', 500, 'INTERNAL_ERROR'));
     else if (!res.writableEnded) res.end();
   }
@@ -735,14 +831,14 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`AllPrompt ${APP_VERSION} — локальная студия промптов.
+  console.log(`${APP_DISPLAY_NAME} ${APP_VERSION} — локальная студия промптов.
 
 Использование:
   node server.mjs [--port 8787] [--no-open] [--new]
 
   --port N     предпочитаемый порт (если занят, берётся следующий свободный)
   --no-open    не открывать браузер автоматически
-  --new        запустить новый экземпляр, даже если AllPrompt уже открыт
+  --new        запустить новый экземпляр, даже если AllPrompt Studio уже открыт
   --help       эта справка`);
 }
 
@@ -830,7 +926,7 @@ async function main() {
   if (!args.forceNew && preferred !== 0) {
     const existing = await findExistingInstance(preferred);
     if (existing) {
-      console.log(`AllPrompt уже запущен: ${existing}`);
+      console.log(`${APP_DISPLAY_NAME} уже запущен: ${existing}`);
       if (args.open) openBrowser(existing);
       return;
     }
@@ -846,7 +942,7 @@ async function main() {
   }
   const url = `http://127.0.0.1:${port}/`;
   console.log('');
-  console.log(`  AllPrompt ${APP_VERSION}`);
+  console.log(`  ${APP_DISPLAY_NAME} ${APP_VERSION}`);
   console.log('  ─────────────────────────────────────────');
   console.log(`  Приложение:  ${url}`);
   console.log('  Ollama:      http://127.0.0.1:11434 (по умолчанию)');
