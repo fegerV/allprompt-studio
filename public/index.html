@@ -136,6 +136,10 @@
             <span class="status-dot" id="topOllamaDot"></span>
             <span id="topOllamaText">Ollama · проверка</span>
           </button>
+          <button class="top-unload-btn" id="topUnloadBtn" type="button" disabled aria-label="Выгрузить модель из памяти" title="Выгрузить выбранную модель из памяти Ollama">
+            <svg><use href="#i-eject"></use></svg>
+            <span id="topUnloadLabel" class="top-unload-label">Выгрузить из памяти</span>
+          </button>
           <button class="icon-btn" id="themeBtn" type="button" aria-label="Переключить тему" title="Переключить тему">
             <svg id="themeIcon"><use href="#i-sun"></use></svg>
           </button>
@@ -537,11 +541,8 @@
                   <div class="memory-copy">
                     <strong>Модель в памяти</strong>
                     <p id="modelMemoryStatus">Проверяю загруженные модели…</p>
+                    <p class="memory-hint">Кнопка выгрузки — в правом верхнем углу, доступна на любом экране.</p>
                   </div>
-                  <button class="btn btn-quiet memory-button" id="unloadModelBtn" type="button" disabled title="Освободить видеопамять. Следующий промпт снова загрузит модель.">
-                    <svg><use href="#i-eject"></use></svg>
-                    <span id="unloadModelLabel">Выгрузить из памяти</span>
-                  </button>
                 </div>
               </section>
 

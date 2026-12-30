@@ -1145,6 +1145,49 @@ code {
   text-overflow: ellipsis;
 }
 
+.top-unload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.top-unload-btn svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.top-unload-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.top-unload-btn.is-ready {
+  border-color: var(--accent-line);
+  color: var(--text);
+}
+
+.top-unload-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.top-unload-btn.is-busy {
+  opacity: 0.65;
+  cursor: wait;
+}
+
 .main-content {
   flex: 1;
   min-height: 0;
@@ -4361,24 +4404,10 @@ code {
   line-height: 1.45;
 }
 
-.memory-button {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 0 11px;
-  font-size: 11px;
-}
-
-.memory-button svg {
-  width: 14px;
-  height: 14px;
-}
-
-.memory-button.is-busy {
-  opacity: 0.65;
-  cursor: wait;
+.memory-hint {
+  margin-top: 4px !important;
+  color: var(--faint) !important;
+  font-size: 10px !important;
 }
 
 .slider-field {
@@ -5610,6 +5639,19 @@ dialog.modal::backdrop {
   }
 
   .status-pill > span:last-child {
+    display: none;
+  }
+
+  .top-unload-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .top-unload-label {
     display: none;
   }
 

@@ -1136,8 +1136,8 @@ async function translateCurrentPrompt({ force = false } = {}) {
   state.translationError = '';
   state.translationKey = key;
   state.translationOpen = true;
+  markModelInMemory();
   renderOutput();
-  if (state.view === 'settings') renderModelMemory();
 
   try {
     const response = await fetch('/api/translate', {
@@ -1180,8 +1180,8 @@ async function translateCurrentPrompt({ force = false } = {}) {
       }
     }
     persistDraftNow();
+    markModelInMemory();
     renderOutput();
-    if (state.view === 'settings') renderModelMemory();
     if (state.view === 'history' || state.view === 'favorites') renderLibrary();
   } catch (error) {
     if (error?.name === 'AbortError') return;
@@ -1189,7 +1189,6 @@ async function translateCurrentPrompt({ force = false } = {}) {
     state.translationStatus = 'error';
     state.translationError = error?.message || 'Не удалось перевести промпт.';
     renderOutput();
-    if (state.view === 'settings') renderModelMemory();
   } finally {
     if (seq === translationRequestSeq) translationAbort = null;
   }
@@ -1260,9 +1259,11 @@ function renderOutput({ scrollToBottom = false } = {}) {
     els.promptOutput.style.height = '';
     els.negativeOutput.style.height = '';
     renderTranslation();
+    renderModelMemory();
     return;
   }
   syncOutputFields({ scrollToBottom });
+  renderModelMemory();
 }
 
 function setGenStatus(kind, text) {
@@ -1331,7 +1332,7 @@ function renderGenerationControls() {
   });
   els.promptOutput.readOnly = generating;
   els.negativeOutput.readOnly = generating;
-  if (state.view === 'settings') renderModelMemory();
+  renderModelMemory();
 }
 
 function renderAll() {
@@ -1656,14 +1657,26 @@ function renderSettings() {
   renderModelMemory();
 }
 
+function markModelInMemory(model = state.settings.model) {
+  if (!model || state.ollama.status !== 'online') return;
+  const loaded = Array.isArray(state.ollama.loaded) ? state.ollama.loaded : [];
+  if (!loaded.some((item) => item.name === model)) {
+    loaded.push({ name: model, size: 0, sizeVram: 0, expiresAt: '' });
+  }
+  state.ollama.loaded = loaded;
+  state.ollama.loadedSupported = true;
+  renderModelMemory();
+}
+
 function renderModelMemory() {
-  if (!els.modelMemoryStatus || !els.unloadModelBtn) return;
+  if (!els.modelMemoryStatus || !els.topUnloadBtn) return;
   const info = state.ollama || {};
   const loaded = Array.isArray(info.loaded) ? info.loaded : [];
   const loadedNames = loaded.map((item) => item.name).filter(Boolean);
   const selected = state.settings.model;
   const selectedLoaded = loadedNames.includes(selected);
-  const busy = state.generating || state.translationStatus === 'loading';
+  const generating = state.generating;
+  const translationBusy = state.translationStatus === 'loading';
   let text = '';
   let canUnload = false;
 
@@ -1683,14 +1696,24 @@ function renderModelMemory() {
     canUnload = true;
   }
 
-  if (busy && canUnload) {
-    text += ' Дождитесь окончания генерации или перевода.';
+  if (generating && canUnload) {
+    text += ' Дождитесь окончания генерации.';
+  } else if (translationBusy && canUnload) {
+    text += ' Идёт перевод: выгрузка прервёт его.';
   }
   els.modelMemoryStatus.textContent = text;
-  els.unloadModelBtn.disabled = !canUnload || busy;
-  els.unloadModelBtn.classList.toggle('is-ready', canUnload && !busy);
-  if (!els.unloadModelBtn.classList.contains('is-busy')) {
-    els.unloadModelLabel.textContent = 'Выгрузить из памяти';
+
+  els.topUnloadBtn.disabled = !canUnload || generating;
+  els.topUnloadBtn.classList.toggle('is-ready', canUnload && !generating);
+  if (!els.topUnloadBtn.classList.contains('is-busy')) {
+    els.topUnloadBtn.title = !canUnload
+      ? info.status === 'online'
+        ? 'Модель не загружена в память Ollama'
+        : 'Ollama недоступна'
+      : translationBusy
+        ? `Выгрузить ${selected} из памяти (перевод будет прерван)`
+        : `Выгрузить ${selected} из памяти Ollama`;
+    if (els.topUnloadLabel) els.topUnloadLabel.textContent = 'Выгрузить из памяти';
   }
 }
 
@@ -1699,22 +1722,43 @@ async function unloadSelectedModel() {
     showToast('Сначала дождитесь окончания генерации.', { type: 'info' });
     return;
   }
-  if (state.translationStatus === 'loading') {
-    showToast('Дождитесь окончания перевода — модель сейчас занята.', { type: 'info' });
-    return;
-  }
   if (state.ollama.status !== 'online') {
     showToast('Ollama недоступна. Проверьте подключение и повторите попытку.', { type: 'error' });
     return;
   }
-  if (els.unloadModelBtn.disabled) return;
+  if (els.topUnloadBtn.disabled) return;
   const model = state.settings.model;
   if (!model) return;
 
-  const button = els.unloadModelBtn;
+  let abortedTranslation = false;
+  if (state.translationStatus === 'loading') {
+    const ok = await confirmDialog({
+      eyebrow: 'ВЫГРУЗКА МОДЕЛИ',
+      title: 'Прервать перевод?',
+      message:
+        'Перевод ещё идёт. Если выгрузить модель сейчас, русский перевод прервётся, а английский промпт останется. Продолжить?',
+      confirmLabel: 'Выгрузить модель',
+    });
+    if (!ok) return;
+    if (state.translationStatus === 'loading') {
+      abortTranslationRequest();
+      state.translationStatus = 'idle';
+      state.translationError = '';
+      state.translationOpen = true;
+      abortedTranslation = true;
+      renderOutput();
+      renderModelMemory();
+    }
+  }
+  if (state.generating) {
+    showToast('Генерация уже началась — дождитесь её окончания.', { type: 'info' });
+    return;
+  }
+
+  const button = els.topUnloadBtn;
   button.classList.add('is-busy');
   button.disabled = true;
-  els.unloadModelLabel.textContent = 'Выгружаю…';
+  if (els.topUnloadLabel) els.topUnloadLabel.textContent = 'Выгружаю…';
   try {
     const response = await fetch('/api/ollama/unload', {
       method: 'POST',
@@ -1732,15 +1776,17 @@ async function unloadSelectedModel() {
       const message = (info && (info.message || (typeof info === 'string' ? info : ''))) || `Сервер вернул ошибку ${response.status}.`;
       throw new Error(message);
     }
-    showToast(`Модель ${model} выгружена из памяти. Следующий промпт загрузит её заново.`, {
-      type: 'success',
-      duration: 5200,
-    });
+    showToast(
+      abortedTranslation
+        ? `Модель ${model} выгружена из памяти. Перевод прерван; английский промпт остался.`
+        : `Модель ${model} выгружена из памяти. Следующий промпт загрузит её заново.`,
+      { type: 'success', duration: 5200 },
+    );
   } catch (error) {
     showToast(error?.message || 'Не удалось выгрузить модель из памяти.', { type: 'error', duration: 7000 });
   } finally {
     button.classList.remove('is-busy');
-    els.unloadModelLabel.textContent = 'Выгрузить из памяти';
+    if (els.topUnloadLabel) els.topUnloadLabel.textContent = 'Выгрузить из памяти';
     await refreshOllama({ notify: false });
   }
 }
@@ -2317,6 +2363,7 @@ function finishGenerationSuccess({ kind, stats }) {
   };
   state.stats = normalized;
   if (state.resultMeta) state.resultMeta.model = state.genModel;
+  markModelInMemory();
 
   const entry = createHistoryEntry({ favorite: false });
   if (entry) {
@@ -4260,7 +4307,7 @@ function bindEvents() {
   // Настройки
   els.ollamaUrlForm.addEventListener('submit', (event) => void submitOllamaUrl(event));
   els.settingsRefreshModels.addEventListener('click', () => void refreshOllama({ notify: true }));
-  els.unloadModelBtn.addEventListener('click', () => void unloadSelectedModel());
+  els.topUnloadBtn.addEventListener('click', () => void unloadSelectedModel());
   els.settingsModels.addEventListener('click', (event) => {
     const row = event.target.closest('[data-model-name]');
     if (row) void selectOllamaModel(row.dataset.modelName);
@@ -4529,8 +4576,8 @@ function cacheElements() {
     settingsRefreshModels: 'settingsRefreshModels',
     settingsModels: 'settingsModels',
     modelMemoryStatus: 'modelMemoryStatus',
-    unloadModelBtn: 'unloadModelBtn',
-    unloadModelLabel: 'unloadModelLabel',
+    topUnloadBtn: 'topUnloadBtn',
+    topUnloadLabel: 'topUnloadLabel',
     installHint: 'installHint',
     installCommand: 'installCommand',
     copyInstallBtn: 'copyInstallBtn',
