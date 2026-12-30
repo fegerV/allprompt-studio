@@ -27,12 +27,22 @@ function prepare(targetId, taskId, overrides = {}) {
 }
 
 test('every target/task combination builds a request', () => {
-  for (const target of ['minimax-h3-image', 'flux-3-image-klein', 'flux-1-dev', 'flux-2', 'qwen-image-2-1-turbo', 'z-image', 'krea-2', 'boogu-turbo', 'ernie-image-turbo', 'ideogram-4-6', 'moss-image', 'ltx-2-5']) {
+  for (const target of ['minimax-h3-image', 'flux-3-image-klein', 'flux-1-dev', 'flux-2', 'qwen-image-2-1-turbo', 'z-image', 'krea-2', 'boogu-turbo', 'ernie-image-turbo', 'ideogram-4-6', 'moss-image', 'ltx-2-5', 'wan-3']) {
     const builtin = getBuiltinTarget(target);
     for (const task of builtin.tasks) {
       const request = prepare(target, task.id);
+      const guideTemplate = request.task.guide || builtin.guide;
+      const filledGuide = guideTemplate
+        .split('{{DURATION}}')
+        .join(String(request.meta.duration ?? ''))
+        .split('{{DURATION_2DP}}')
+        .join(request.meta.duration !== null ? Number(request.meta.duration).toFixed(2) : '')
+        .split('{{ASPECT}}')
+        .join(request.meta.aspectRatio)
+        .split('{{MIDJOURNEY_PARAMS}}')
+        .join(`--ar ${request.meta.aspectRatio}`);
       assert.ok(request.system.includes(builtin.name), `${target}/${task.id}: name missing`);
-      assert.ok(request.system.includes(request.task.guide || builtin.guide), `${target}/${task.id}: guide missing`);
+      assert.ok(request.system.includes(filledGuide), `${target}/${task.id}: guide missing`);
       assert.ok(request.meta.taskId === task.id);
       assert.equal(request.meta.outputFormat, builtin.outputFormat === 'json' ? 'json' : 'text');
     }
@@ -40,12 +50,24 @@ test('every target/task combination builds a request', () => {
 });
 
 test('English-only models force the output language', () => {
-  for (const id of ['minimax-h3', 'minimax-h3-image', 'flux-1-dev', 'flux-2', 'qwen-image-2-1-turbo', 'z-image', 'ideogram-4-6', 'moss-image', 'ltx-2-5']) {
+  for (const id of ['minimax-h3', 'minimax-h3-image', 'flux-1-dev', 'flux-2', 'qwen-image-2-1-turbo', 'z-image', 'ideogram-4-6', 'moss-image', 'ltx-2-5', 'wan-3']) {
     const request = prepare(id, getBuiltinTarget(id).tasks[0].id, { outputLanguage: 'ru' });
     assert.equal(request.meta.outputLanguage, 'en', id);
     assert.ok(request.meta.languageNote === undefined);
     assert.match(request.system, /Write the prompt in English/);
   }
+});
+
+test('Wan 3.0 gets one prompt with its inline negative list allowed', () => {
+  const request = prepare('wan-3', 'text-to-video', { duration: 15 });
+  assert.equal(request.meta.taskId, 'text-to-video');
+  assert.equal(request.meta.outputFormat, 'text');
+  assert.match(request.system, /inline "Negative prompt list:" line/);
+  assert.match(request.system, /Negative prompt list:/);
+  assert.doesNotMatch(request.system, /MUST output exactly two sections/);
+  assert.match(request.system, /15 seconds/);
+  assert.doesNotMatch(request.system, /\{\{DURATION\}\}/);
+  assert.equal(request.meta.outputLanguage, 'en');
 });
 
 test('Ideogram request uses the JSON contract and no aspect fields', () => {

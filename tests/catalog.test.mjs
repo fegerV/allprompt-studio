@@ -17,10 +17,11 @@ const NEW_TARGET_IDS = [
   'ideogram-4-6',
   'moss-image',
   'ltx-2-5',
+  'wan-3',
 ];
 
-test('catalog has the expected 25 targets with unique ids', () => {
-  assert.equal(TARGETS.length, 25);
+test('catalog has the expected 26 targets with unique ids', () => {
+  assert.equal(TARGETS.length, 26);
   assert.equal(new Set(TARGETS.map((target) => target.id)).size, TARGETS.length);
 });
 
@@ -98,6 +99,28 @@ test('Z-Image exposes only Turbo generation and states the API character limit',
   assert.equal(target.supportsImages, false);
   assert.equal(target.forceEnglish, true);
   assert.match(target.tasks[0].guide, /800 characters/);
+});
+
+test('Wan 3.0 exposes image-only app modes, 2–30 s and an inline negative list', () => {
+  const target = getBuiltinTarget('wan-3');
+  assert.equal(target.name, 'Wan 3.0');
+  assert.deepEqual(target.tasks.map((task) => task.id), ['text-to-video', 'first-frame', 'first-last', 'reference']);
+  assert.ok(!target.tasks.some((task) => task.id === 'last-frame'), 'Wan 3.0 has no last-frame-only mode in the app');
+  assert.equal(target.forceEnglish, true);
+  assert.equal(target.supportsImages, true);
+  assert.equal(target.supportsNegative, false);
+  assert.equal(target.inlineNegative, true);
+  assert.match(target.tasks.find((task) => task.id === 'reference').label, /изображения/i);
+  assert.equal(target.tasks.find((task) => task.id === 'reference').maxImages, 4);
+  assert.ok(target.durations.includes(2));
+  assert.ok(target.durations.includes(30));
+  assert.equal(target.defaultDuration, 5);
+  assert.match(target.aspects.join(' '), /21:9/);
+  assert.ok(!target.aspects.includes('4:5'));
+  assert.match(target.tasks.find((task) => task.id === 'text-to-video').guide, /Shot 1 \(00:00-00:03\)/);
+  assert.match(target.tasks.find((task) => task.id === 'text-to-video').guide, /Negative prompt list/);
+  assert.match(target.tasks.find((task) => task.id === 'reference').guide, /Image 1, Image 2/);
+  assert.ok(target.runtime && target.runtime.items.length >= 3);
 });
 
 test('legacy video profiles expose only modes supported by their official runtimes', () => {

@@ -14,6 +14,49 @@ export const RANDOM_SEED_SETS = [
   ['корабль', 'библиотека', 'снег'],
 ];
 
+// Замки для переигровки идеи: замороженная часть берётся из previous.
+export const RANDOM_LOCKS = [
+  {
+    id: 'subject',
+    label: 'Сюжет',
+    hint: 'Вступление, главный мотив и дополнительная деталь',
+  },
+  {
+    id: 'setting',
+    label: 'Место',
+    hint: 'Локация, в которой происходит сцена',
+  },
+  {
+    id: 'lighting',
+    label: 'Свет',
+    hint: 'Характер освещения и тени',
+  },
+  {
+    id: 'camera',
+    label: 'Камера',
+    hint: 'Ракурс, оптика и композиция кадра',
+  },
+  {
+    id: 'style',
+    label: 'Стиль',
+    hint: 'Техника, палитра и настроение',
+  },
+];
+
+const LOCK_IDS_BY_MODE = {
+  create: RANDOM_LOCKS.map((lock) => lock.id),
+  edit: RANDOM_LOCKS.filter((lock) => lock.id !== 'camera').map((lock) => lock.id),
+};
+
+function normalizeMode(mode) {
+  return mode === 'edit' ? 'edit' : 'create';
+}
+
+export function randomLocksForMode(mode = 'create') {
+  const allowed = LOCK_IDS_BY_MODE[normalizeMode(mode)];
+  return RANDOM_LOCKS.filter((lock) => allowed.includes(lock.id));
+}
+
 const SEED_POOL = [
   'кот',
   'маяк',
@@ -204,9 +247,12 @@ const EDIT_PARTS = {
   mediums: MEDIUMS,
 };
 
+function pickIndex(list, rng = Math.random) {
+  return Math.min(list.length - 1, Math.max(0, Math.floor(rng() * list.length)));
+}
+
 function pick(list, rng = Math.random) {
-  const index = Math.min(list.length - 1, Math.max(0, Math.floor(rng() * list.length)));
-  return list[index];
+  return list[pickIndex(list, rng)];
 }
 
 function cleanMotif(value) {
@@ -258,19 +304,74 @@ export function pickRandomSeedWords(rng = Math.random) {
   return picked;
 }
 
-function buildCreateIdea(motifs, rng) {
-  const leadIndex = Math.min(motifs.length - 1, Math.floor(rng() * motifs.length));
+function normalizeLocks(locks, mode) {
+  const result = new Set();
+  if (!locks) return result;
+  const allowed = LOCK_IDS_BY_MODE[mode] || [];
+  const entries = locks instanceof Set ? locks : Array.isArray(locks) ? locks : [];
+  for (const entry of entries) {
+    const id = typeof entry === 'string' ? entry : entry && typeof entry === 'object' ? entry.id : null;
+    if (typeof id === 'string' && allowed.includes(id)) result.add(id);
+  }
+  return result;
+}
+
+function normalizeMotifs(words) {
+  if (words == null) return [];
+  return uniqueWords(words).slice(0, MAX_SEED_WORDS);
+}
+
+function readPart(parts, name) {
+  if (!parts || typeof parts !== 'object') return null;
+  const part = parts[name];
+  return part && typeof part === 'object' ? part : null;
+}
+
+function isText(value) {
+  return typeof value === 'string' && value.length > 0;
+}
+
+function isOperationIndex(value) {
+  return Number.isInteger(value) && value >= 0 && value < EDIT_KINDS.length;
+}
+
+// Порядок random draw без замков: leadIndex, intro, world, composition,
+// lighting, palette, camera, medium, mood, detail. Замороженные поля
+// пропускают свой draw, не меняя порядок остальных.
+function buildCreateIdea(motifs, rng, freeze = {}) {
+  const subject = freeze.subject;
+  const setting = freeze.setting;
+  const lightingPart = freeze.lighting;
+  const cameraPart = freeze.camera;
+  const style = freeze.style;
+
+  const frozenLead = subject && isText(subject.lead) ? subject.lead : '';
+  let leadIndex = frozenLead
+    ? motifs.findIndex((motif) => motif.toLowerCase() === frozenLead.toLowerCase())
+    : -1;
+  if (leadIndex < 0) {
+    leadIndex = Math.min(motifs.length - 1, Math.floor(rng() * motifs.length));
+  }
   const lead = motifs[leadIndex] || '';
   const others = motifs.filter((_, index) => index !== leadIndex);
-  const intro = pick(CREATE_PARTS.intros, rng);
-  const world = pick(CREATE_PARTS.worlds, rng);
-  const composition = pick(CREATE_PARTS.compositions, rng);
-  const lighting = pick(CREATE_PARTS.lighting, rng);
-  const palette = pick(CREATE_PARTS.palettes, rng);
-  const camera = pick(CREATE_PARTS.cameras, rng);
-  const medium = pick(CREATE_PARTS.mediums, rng);
-  const mood = pick(CREATE_PARTS.moods, rng);
-  const detail = pick(CREATE_PARTS.details, rng);
+
+  const intro = subject && isText(subject.intro) ? subject.intro : pick(CREATE_PARTS.intros, rng);
+  const world = setting && isText(setting.world) ? setting.world : pick(CREATE_PARTS.worlds, rng);
+  const composition =
+    cameraPart && isText(cameraPart.composition)
+      ? cameraPart.composition
+      : pick(CREATE_PARTS.compositions, rng);
+  const lighting =
+    lightingPart && isText(lightingPart.lighting)
+      ? lightingPart.lighting
+      : pick(CREATE_PARTS.lighting, rng);
+  const palette = style && isText(style.palette) ? style.palette : pick(CREATE_PARTS.palettes, rng);
+  const camera =
+    cameraPart && isText(cameraPart.camera) ? cameraPart.camera : pick(CREATE_PARTS.cameras, rng);
+  const medium = style && isText(style.medium) ? style.medium : pick(CREATE_PARTS.mediums, rng);
+  const mood = style && isText(style.mood) ? style.mood : pick(CREATE_PARTS.moods, rng);
+  const detail = subject && isText(subject.detail) ? subject.detail : pick(CREATE_PARTS.details, rng);
+
   const lines = [
     intro,
     `Слова-мотивы: ${joinRu(motifs)}. Это визуальные образы; текст добавляй только если он прямо указан в словах.`,
@@ -286,36 +387,92 @@ function buildCreateIdea(motifs, rng) {
     `Настроение — ${mood}.`,
     `Дополнительная деталь — ${detail}.`,
   ];
-  return lines.join('\n');
+  return {
+    brief: lines.join('\n'),
+    parts: {
+      subject: { intro, lead, detail },
+      setting: { world },
+      lighting: { lighting },
+      camera: { camera, composition },
+      style: { medium, palette, mood },
+    },
+  };
 }
 
-function buildEditIdea(motifs, rng) {
-  const operation = pick(EDIT_KINDS, rng);
-  const context = {
-    motifs,
-    world: pick(EDIT_PARTS.worlds, rng),
-    lighting: pick(EDIT_PARTS.lighting, rng),
-    palette: pick(EDIT_PARTS.palettes, rng),
-    mood: pick(EDIT_PARTS.moods, rng),
-    medium: pick(EDIT_PARTS.mediums, rng),
-  };
+// Порядок random draw без замков: operation, world, lighting, palette,
+// mood, medium. В edit камеры нет, а subject хранит индекс направления правки.
+function buildEditIdea(motifs, rng, freeze = {}) {
+  const subject = freeze.subject;
+  const setting = freeze.setting;
+  const lightingPart = freeze.lighting;
+  const style = freeze.style;
+
+  const frozenOperation = subject && isOperationIndex(subject.operationIndex)
+    ? subject.operationIndex
+    : null;
+  const operationIndex = frozenOperation === null ? pickIndex(EDIT_KINDS, rng) : frozenOperation;
+  const operation = EDIT_KINDS[operationIndex];
+  const world = setting && isText(setting.world) ? setting.world : pick(EDIT_PARTS.worlds, rng);
+  const lighting =
+    lightingPart && isText(lightingPart.lighting)
+      ? lightingPart.lighting
+      : pick(EDIT_PARTS.lighting, rng);
+  const palette = style && isText(style.palette) ? style.palette : pick(EDIT_PARTS.palettes, rng);
+  const mood = style && isText(style.mood) ? style.mood : pick(EDIT_PARTS.moods, rng);
+  const medium = style && isText(style.medium) ? style.medium : pick(EDIT_PARTS.mediums, rng);
+  const context = { motifs, world, lighting, palette, mood, medium };
   const lines = [
     'Случайная правка изображения.',
     `Слова-мотивы для новой части сцены: ${joinRu(motifs)}. Это визуальные образы; текст добавляй только если он прямо указан в словах.`,
     `Что изменить:\n${operation(context)}`,
     'Что сохранить:\nгероев или главные объекты, их внешность и форму, позы, исходный ракурс, резкость и все детали, не входящие в правку.',
   ];
-  return lines.join('\n');
+  return {
+    brief: lines.join('\n'),
+    parts: {
+      subject: { operationIndex },
+      setting: { world },
+      lighting: { lighting },
+      style: { medium, palette, mood },
+    },
+  };
 }
 
-export function generateIdea({ mode = 'create', words = [], rng = Math.random } = {}) {
-  let motifs = uniqueWords(words).slice(0, MAX_SEED_WORDS);
+export function generateIdea({
+  mode = 'create',
+  words = [],
+  rng = Math.random,
+  locks = [],
+  previous = null,
+} = {}) {
+  const normalizedMode = normalizeMode(mode);
+  const activeLocks = normalizeLocks(locks, normalizedMode);
+  const previousIdea = previous && previous.mode === normalizedMode ? previous : null;
+  const previousParts =
+    previousIdea && previousIdea.parts && typeof previousIdea.parts === 'object'
+      ? previousIdea.parts
+      : null;
+
+  let motifs = normalizeMotifs(words);
+  if (!motifs.length && activeLocks.has('subject') && previousIdea && previousIdea.words != null) {
+    motifs = normalizeMotifs(previousIdea.words);
+  }
   if (!motifs.length) motifs = pickRandomSeedWords(rng);
-  const normalizedMode = mode === 'edit' ? 'edit' : 'create';
-  const brief = normalizedMode === 'edit' ? buildEditIdea(motifs, rng) : buildCreateIdea(motifs, rng);
+
+  const freeze = {
+    subject: activeLocks.has('subject') ? readPart(previousParts, 'subject') : null,
+    setting: activeLocks.has('setting') ? readPart(previousParts, 'setting') : null,
+    lighting: activeLocks.has('lighting') ? readPart(previousParts, 'lighting') : null,
+    camera: activeLocks.has('camera') ? readPart(previousParts, 'camera') : null,
+    style: activeLocks.has('style') ? readPart(previousParts, 'style') : null,
+  };
+
+  const { brief, parts } =
+    normalizedMode === 'edit' ? buildEditIdea(motifs, rng, freeze) : buildCreateIdea(motifs, rng, freeze);
   return {
     mode: normalizedMode,
     words: motifs,
     brief,
+    parts,
   };
 }

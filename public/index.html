@@ -43,6 +43,7 @@
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3.5 12.3 8.5 4.7 8.5-4.7M3.5 16.2 12 21l8.5-4.8"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.4 3 7.8 7.5 9.5 4.5-1.7 7.5-5.1 7.5-9.5V6L12 3Z"/><path d="m8.8 12.1 2.2 2.2 4.2-4.4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5M12 14.5v2.2"/></symbol>
     <symbol id="i-chevron-updown" viewBox="0 0 24 24"><path d="m7 9 5-5 5 5M7 15l5 5 5-5"/></symbol>
   </svg>
 
@@ -178,6 +179,20 @@
                   <span class="field-hint" id="taskHint"></span>
                 </div>
                 <div class="task-pills" id="taskPills" role="group" aria-label="Режим работы"></div>
+                <details class="runtime-details" id="runtimeDetails" hidden>
+                  <summary>
+                    <span class="runtime-label">
+                      <svg><use href="#i-sliders"></use></svg>
+                      Параметры запуска
+                    </span>
+                    <span class="runtime-summary" id="runtimeSummary"></span>
+                    <svg class="runtime-chevron"><use href="#i-chevron"></use></svg>
+                  </summary>
+                  <div class="runtime-body">
+                    <dl class="runtime-list" id="runtimeList"></dl>
+                    <p class="runtime-note" id="runtimeNote" hidden></p>
+                  </div>
+                </details>
               </section>
 
               <section class="panel idea-panel" id="ideaPanel" data-lock>
@@ -372,6 +387,20 @@
                       </div>
                       <label class="sr-only" for="negativeOutput">Negative prompt</label>
                       <textarea id="negativeOutput" class="negative-output" spellcheck="false"></textarea>
+                    </div>
+
+                    <div class="prompt-check" id="promptCheck" hidden>
+                      <details class="prompt-check-details" id="promptCheckDetails">
+                        <summary>
+                          <span class="prompt-check-title">
+                            <svg><use href="#i-shield"></use></svg>
+                            Проверка промпта
+                          </span>
+                          <span class="prompt-check-summary" id="promptCheckSummary" role="status" aria-live="polite"></span>
+                          <svg class="prompt-check-chevron"><use href="#i-chevron"></use></svg>
+                        </summary>
+                        <ul class="prompt-check-list" id="promptCheckList"></ul>
+                      </details>
                     </div>
 
                     <div class="translation-stage" id="translationStage" hidden>
@@ -772,6 +801,17 @@
           <small class="field-help">Слова можно перечислить через запятую или пробел. Словосочетание пишите через запятую — оно останется одним мотивом.</small>
         </label>
         <div class="seed-presets" id="randomPresets" aria-label="Готовые наборы слов"></div>
+        <div class="random-locks" id="randomLocks">
+          <div class="random-locks-head">
+            <span class="random-locks-title">
+              <svg><use href="#i-lock"></use></svg>
+              Замки
+            </span>
+            <button class="text-btn random-locks-reset" id="randomLocksReset" type="button" hidden>Сбросить</button>
+          </div>
+          <div class="random-lock-chips" id="randomLockChips" role="group" aria-label="Замки частей сцены"></div>
+          <p class="field-help random-locks-hint" id="randomLocksHint"></p>
+        </div>
         <div class="random-preview" id="randomPreview" aria-live="polite">
           <div class="random-preview-head">
             <span class="random-preview-label" id="randomPreviewLabel">Случайная идея</span>
@@ -782,7 +822,7 @@
           </div>
           <p id="randomPreviewText"></p>
         </div>
-        <p class="field-help">Свет, палитру, ракурс и настроение выберет случай. Формат кадра, стиль и язык из «Кадра» останутся прежними.</p>
+        <p class="field-help">Замки сохраняют выбранные части идеи при нажатии «Ещё вариант». Формат кадра, язык и настройки из «Кадра» остаются прежними.</p>
       </div>
       <div class="form-error" id="randomError" role="alert" hidden></div>
       <div class="modal-foot">

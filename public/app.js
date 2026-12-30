@@ -1,8 +1,9 @@
 // AllPrompt Studio — клиентская логика локальной студии промптов.
 // Никаких внешних библиотек: только DOM, fetch и localStorage.
 
-import { generateIdea, parseSeedWords, pickRandomSeedWords, RANDOM_SEED_SETS } from './random-ideas.js';
+import { generateIdea, parseSeedWords, pickRandomSeedWords, RANDOM_SEED_SETS, randomLocksForMode } from './random-ideas.js';
 import { promptModelLabel as formatPromptModelLabel } from './model-label.js';
+import { evaluatePrompt } from './prompt-check.js';
 
 const STORE = {
   settings: 'allprompt.settings.v1',
@@ -46,6 +47,9 @@ let dragDepth = 0;
 let randomPreviewTimer = null;
 let lastRandomWords = '';
 let randomIdeaState = { mode: 'create', rawWords: '', idea: null };
+let lastRandomIdea = null;
+const randomLockIds = new Set();
+let promptCheckAutoOpenKey = '';
 let translationAbort = null;
 let translationRequestSeq = 0;
 
@@ -805,6 +809,30 @@ function renderTarget() {
   els.emptyTargetName2.textContent = target.name;
   const skeleton = target.skeleton?.length ? target.skeleton : [categoryLabel(target.category)];
   els.skeletonChips.innerHTML = skeleton.map((item) => `<span class="skeleton-chip">${escapeHtml(item)}</span>`).join('');
+  renderRuntimeHints(target);
+}
+
+function renderRuntimeHints(target) {
+  const runtime = target?.runtime;
+  const items = Array.isArray(runtime?.items) ? runtime.items : [];
+  if (!runtime || !items.length) {
+    els.runtimeDetails.hidden = true;
+    els.runtimeSummary.textContent = '';
+    els.runtimeList.innerHTML = '';
+    els.runtimeNote.hidden = true;
+    els.runtimeNote.textContent = '';
+    return;
+  }
+  els.runtimeDetails.hidden = false;
+  els.runtimeSummary.textContent = runtime.summary || '';
+  els.runtimeList.innerHTML = items
+    .map(
+      (item) =>
+        `<div class="runtime-item"><dt>${escapeHtml(item.label)}</dt><dd>${escapeHtml(item.value)}</dd></div>`,
+    )
+    .join('');
+  els.runtimeNote.hidden = !runtime.note;
+  els.runtimeNote.textContent = runtime.note || '';
 }
 
 function taskImagesHint(task) {
@@ -866,6 +894,7 @@ function renderRefs() {
   if (max === 0) {
     els.refsPanel.hidden = true;
     els.refsContent.innerHTML = '';
+    renderPromptCheck();
     return;
   }
   els.refsPanel.hidden = false;
@@ -925,6 +954,7 @@ function renderRefs() {
   `;
   els.refsPanel.classList.remove('is-dragging');
   els.refsPanel.dataset.targetName = target?.name || '';
+  renderPromptCheck();
 }
 
 function isRoleFixed(task, index) {
@@ -1258,8 +1288,66 @@ function syncOutputFields({ scrollToBottom = false } = {}) {
   els.favoriteBtn.title = favorite ? 'Убрать из избранного' : 'Добавить в избранное';
 
   renderTranslation();
+  renderPromptCheck();
   if (scrollToBottom) {
     els.outputBody.scrollTop = els.outputBody.scrollHeight;
+  }
+}
+
+function promptCheckSubject() {
+  const meta = state.resultMeta || currentOutputMeta();
+  if (!meta) return null;
+  const target = findTarget(meta.targetId);
+  if (!target) return null;
+  const task = taskOf(target, meta.taskId);
+  return task ? { target, task } : null;
+}
+
+function hidePromptCheck() {
+  if (!els.promptCheck) return;
+  els.promptCheck.hidden = true;
+  promptCheckAutoOpenKey = '';
+}
+
+function renderPromptCheck() {
+  if (!els.promptCheck) return;
+  if (!outputShowResult() || state.generating) {
+    hidePromptCheck();
+    return;
+  }
+  const subject = promptCheckSubject();
+  if (!subject) {
+    hidePromptCheck();
+    return;
+  }
+  const result = evaluatePrompt({
+    target: subject.target,
+    task: subject.task,
+    prompt: state.prompt,
+    negative: state.negative,
+    referenceCount: state.refs.length,
+    outputLanguage: state.outputLanguage,
+  });
+  els.promptCheck.hidden = false;
+  els.promptCheck.className = `prompt-check is-${result.status}`;
+  els.promptCheckSummary.textContent = result.summary;
+  els.promptCheckList.innerHTML = result.checks
+    .map(
+      (check) =>
+        `<li class="prompt-check-item is-${escapeHtml(check.level)}"><span class="prompt-check-dot" aria-hidden="true"></span><div class="prompt-check-copy"><strong>${escapeHtml(check.title)}</strong><span>${escapeHtml(check.detail)}</span></div></li>`,
+    )
+    .join('');
+  const key = [
+    state.currentEntryId || 'draft',
+    subject.target.id,
+    subject.task.id,
+    state.refs.length,
+    result.status,
+    result.checks.map((check) => `${check.id}:${check.level}`).join('|'),
+  ].join('~');
+  if (key !== promptCheckAutoOpenKey) {
+    promptCheckAutoOpenKey = key;
+    els.promptCheckDetails.open = result.status !== 'ok';
   }
 }
 
@@ -1280,6 +1368,7 @@ function renderOutput({ scrollToBottom = false } = {}) {
     els.promptOutput.style.height = '';
     els.negativeOutput.style.height = '';
     renderTranslation();
+    hidePromptCheck();
     renderModelMemory();
     return;
   }
@@ -3745,12 +3834,42 @@ function renderRandomPresets() {
   ).join('');
 }
 
+function activeRandomLocks(mode = randomTaskMode(currentTask())) {
+  const available = new Set(randomLocksForMode(mode).map((lock) => lock.id));
+  return [...randomLockIds].filter((id) => available.has(id));
+}
+
+function renderRandomLocks() {
+  if (!els.randomLockChips) return;
+  const task = currentTask();
+  if (!task) return;
+  const mode = randomTaskMode(task);
+  const options = randomLocksForMode(mode);
+  const selected = options.filter((lock) => randomLockIds.has(lock.id));
+  els.randomLockChips.innerHTML = options
+    .map((lock) => {
+      const active = randomLockIds.has(lock.id);
+      return `<button class="lock-chip ${active ? 'is-active' : ''}" type="button" data-random-lock="${escapeHtml(lock.id)}" aria-pressed="${active}" title="${escapeHtml(lock.hint)}">${icon('lock')}<span>${escapeHtml(lock.label)}</span></button>`;
+    })
+    .join('');
+  els.randomLocksReset.hidden = !selected.length;
+  if (!selected.length) {
+    els.randomLocksHint.textContent = 'Закрепите то, что нравится: «Ещё вариант» изменит только остальные части.';
+  } else if (selected.length === options.length) {
+    els.randomLocksHint.textContent = 'Все части закреплены — «Ещё вариант» сохранит сцену.';
+  } else {
+    els.randomLocksHint.textContent = `Закреплено: ${selected.map((lock) => lock.label).join(', ')}. Остальные части переигрываются.`;
+  }
+}
+
 function refreshRandomPreview({ allowFill = false } = {}) {
   clearTimeout(randomPreviewTimer);
   randomPreviewTimer = null;
   const task = currentTask();
   if (!task) return;
   const mode = randomTaskMode(task);
+  const locks = activeRandomLocks(mode);
+  const previous = locks.length && lastRandomIdea?.mode === mode ? lastRandomIdea : null;
   let raw = els.randomWords.value.trim();
   let words = parseSeedWords(raw);
   if (!words.length) {
@@ -3759,12 +3878,13 @@ function refreshRandomPreview({ allowFill = false } = {}) {
       els.randomPreviewText.textContent = 'Введите слова или нажмите «Ещё вариант» — сцена появится здесь.';
       return;
     }
-    words = pickRandomSeedWords();
+    words = locks.includes('subject') && previous?.words?.length ? previous.words.slice() : pickRandomSeedWords();
     raw = words.join(', ');
     els.randomWords.value = raw;
   }
-  const idea = generateIdea({ mode, words });
+  const idea = generateIdea({ mode, words, locks, previous });
   randomIdeaState = { mode, rawWords: raw, idea };
+  lastRandomIdea = idea;
   lastRandomWords = raw;
   els.randomPreviewText.textContent = idea.brief;
   els.randomError.hidden = true;
@@ -3791,6 +3911,8 @@ function updateRandomDialogMode() {
         ? `${target.name} · ${task.label}. Референсы готовы — можно сразу создать промпт.`
         : `${target.name} · ${task.label}. Сначала прикрепите референс; идею можно вставить и сейчас.`
       : `${target.name} · ${task.label}.`;
+  if (mode === 'edit') randomLockIds.delete('camera');
+  renderRandomLocks();
   els.randomError.hidden = true;
 }
 
@@ -4081,6 +4203,18 @@ function bindEvents() {
     els.randomWords.value = chip.dataset.seedPreset;
     refreshRandomPreview({ allowFill: false });
     els.randomWords.focus();
+  });
+  els.randomLockChips.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-random-lock]');
+    if (!chip || state.generating) return;
+    const id = chip.dataset.randomLock;
+    if (randomLockIds.has(id)) randomLockIds.delete(id);
+    else randomLockIds.add(id);
+    renderRandomLocks();
+  });
+  els.randomLocksReset.addEventListener('click', () => {
+    randomLockIds.clear();
+    renderRandomLocks();
   });
   els.briefInput.addEventListener('input', () => {
     state.brief = els.briefInput.value;
@@ -4498,6 +4632,10 @@ function cacheElements() {
     targetTagline: 'targetTagline',
     taskHint: 'taskHint',
     taskPills: 'taskPills',
+    runtimeDetails: 'runtimeDetails',
+    runtimeSummary: 'runtimeSummary',
+    runtimeList: 'runtimeList',
+    runtimeNote: 'runtimeNote',
     exampleBtn: 'exampleBtn',
     randomIdeaBtn: 'randomIdeaBtn',
     randomDialog: 'randomDialog',
@@ -4506,6 +4644,9 @@ function cacheElements() {
     randomCancelBtn: 'randomCancelBtn',
     randomWords: 'randomWords',
     randomPresets: 'randomPresets',
+    randomLocksReset: 'randomLocksReset',
+    randomLockChips: 'randomLockChips',
+    randomLocksHint: 'randomLocksHint',
     randomPreview: 'randomPreview',
     randomPreviewLabel: 'randomPreviewLabel',
     randomPreviewText: 'randomPreviewText',
@@ -4559,6 +4700,10 @@ function cacheElements() {
     streamSub: 'streamSub',
     negativeStage: 'negativeStage',
     negativeOutput: 'negativeOutput',
+    promptCheck: 'promptCheck',
+    promptCheckDetails: 'promptCheckDetails',
+    promptCheckSummary: 'promptCheckSummary',
+    promptCheckList: 'promptCheckList',
     translationStage: 'translationStage',
     translationBody: 'translationBody',
     translationStatus: 'translationStatus',
