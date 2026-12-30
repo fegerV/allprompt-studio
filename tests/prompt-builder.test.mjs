@@ -27,7 +27,7 @@ function prepare(targetId, taskId, overrides = {}) {
 }
 
 test('every target/task combination builds a request', () => {
-  for (const target of ['minimax-h3-image', 'flux-3-image-klein', 'qwen-image-2-1-turbo', 'z-image', 'krea-2', 'boogu-turbo', 'ernie-image-turbo', 'ideogram-4-6', 'ltx-2-5']) {
+  for (const target of ['minimax-h3-image', 'flux-3-image-klein', 'flux-1-dev', 'flux-2', 'qwen-image-2-1-turbo', 'z-image', 'krea-2', 'boogu-turbo', 'ernie-image-turbo', 'ideogram-4-6', 'moss-image', 'ltx-2-5']) {
     const builtin = getBuiltinTarget(target);
     for (const task of builtin.tasks) {
       const request = prepare(target, task.id);
@@ -40,7 +40,7 @@ test('every target/task combination builds a request', () => {
 });
 
 test('English-only models force the output language', () => {
-  for (const id of ['minimax-h3', 'minimax-h3-image', 'qwen-image-2-1-turbo', 'ideogram-4-6', 'ltx-2-5']) {
+  for (const id of ['minimax-h3', 'minimax-h3-image', 'flux-1-dev', 'flux-2', 'qwen-image-2-1-turbo', 'ideogram-4-6', 'moss-image', 'ltx-2-5']) {
     const request = prepare(id, getBuiltinTarget(id).tasks[0].id, { outputLanguage: 'ru' });
     assert.equal(request.meta.outputLanguage, 'en', id);
     assert.ok(request.meta.languageNote === undefined);
@@ -155,4 +155,18 @@ test('negative prompt section remains available for legacy models', () => {
   assert.equal(request.meta.supportsNegative, true);
   assert.match(request.system, /NEGATIVE PROMPT:/);
   assert.match(request.system, /PROMPT:/);
+});
+
+test('MOSS-Image uses the negative-prompt contract; FLUX profiles stay positive-only', () => {
+  const moss = prepare('moss-image', 'create');
+  assert.equal(moss.meta.supportsNegative, true);
+  assert.match(moss.system, /NEGATIVE PROMPT:/);
+  assert.match(moss.system, /nsfw, worst quality, bad anatomy, watermark, jpeg artifact/);
+  assert.match(moss.system, /extra text, blurry lettering, misspelled text, distorted hands or unwanted logos/);
+
+  for (const id of ['flux-1-dev', 'flux-2']) {
+    const request = prepare(id, getBuiltinTarget(id).tasks[0].id);
+    assert.equal(request.meta.supportsNegative, false, id);
+    assert.doesNotMatch(request.system, /output exactly two sections/, id);
+  }
 });

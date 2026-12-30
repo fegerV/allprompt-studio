@@ -7,17 +7,20 @@ import { TEMPLATES } from '../lib/templates.mjs';
 const NEW_TARGET_IDS = [
   'minimax-h3-image',
   'flux-3-image-klein',
+  'flux-1-dev',
+  'flux-2',
   'qwen-image-2-1-turbo',
   'z-image',
   'krea-2',
   'boogu-turbo',
   'ernie-image-turbo',
   'ideogram-4-6',
+  'moss-image',
   'ltx-2-5',
 ];
 
-test('catalog has the expected 23 targets with unique ids', () => {
-  assert.equal(TARGETS.length, 23);
+test('catalog has the expected 25 targets with unique ids', () => {
+  assert.equal(TARGETS.length, 25);
   assert.equal(new Set(TARGETS.map((target) => target.id)).size, TARGETS.length);
 });
 
@@ -27,10 +30,11 @@ test('all requested models are present', () => {
   }
 });
 
-test('editing modes are exposed for every requested model except ERNIE', () => {
+test('editing modes are exposed for every requested model except text-to-image-only profiles', () => {
   const editing = [
     ['minimax-h3-image', 'edit'],
     ['flux-3-image-klein', 'edit'],
+    ['flux-2', 'edit'],
     ['qwen-image-2-1-turbo', 'edit'],
     ['z-image', 'edit'],
     ['krea-2', 'edit'],
@@ -44,9 +48,31 @@ test('editing modes are exposed for every requested model except ERNIE', () => {
     assert.ok(task, `${targetId} must have task ${taskId}`);
     assert.ok(task.guide.length > 300, `${targetId}/${taskId} needs a real guide`);
   }
-  assert.equal(getBuiltinTarget('ernie-image-turbo').tasks.length, 1);
-  assert.equal(getBuiltinTarget('ernie-image-turbo').tasks[0].id, 'create');
-  assert.equal(getBuiltinTarget('ernie-image-turbo').supportsImages, false);
+  for (const targetId of ['ernie-image-turbo', 'flux-1-dev', 'moss-image']) {
+    const target = getBuiltinTarget(targetId);
+    assert.deepEqual(target.tasks.map((task) => task.id), ['create'], targetId);
+    assert.equal(target.supportsImages, false, targetId);
+  }
+});
+
+test('FLUX.2 klein edits with up to four references; FLUX.1 dev and MOSS-Image are text-to-image only', () => {
+  const klein = getBuiltinTarget('flux-2');
+  assert.equal(klein.name, 'FLUX.2 klein');
+  assert.deepEqual(klein.tasks.map((task) => task.id), ['create', 'edit']);
+  const create = klein.tasks.find((task) => task.id === 'create');
+  const edit = klein.tasks.find((task) => task.id === 'edit');
+  assert.equal(create.maxImages, 0);
+  assert.equal(edit.minImages, 1);
+  assert.equal(edit.maxImages, 4);
+  assert.ok(edit.guide.includes('image 1'));
+
+  for (const targetId of ['flux-1-dev', 'moss-image']) {
+    const target = getBuiltinTarget(targetId);
+    assert.equal(target.tasks.length, 1, targetId);
+    assert.equal(target.tasks[0].id, 'create', targetId);
+    assert.equal(target.tasks[0].maxImages, 0, targetId);
+    assert.equal(target.supportsImages, false, targetId);
+  }
 });
 
 test('reference limits match model capabilities', () => {
@@ -62,10 +88,10 @@ test('reference limits match model capabilities', () => {
   assert.deepEqual(ltx.durations, [6, 8, 10]);
 });
 
-test('new models do not advertise a negative prompt', () => {
+test('new models advertise a negative prompt only where the runtime supports it', () => {
   for (const id of NEW_TARGET_IDS) {
     const target = getBuiltinTarget(id);
-    assert.equal(target.supportsNegative, false, id);
+    assert.equal(target.supportsNegative, id === 'moss-image', id);
     for (const task of target.tasks) assert.ok(task.guide.length > 0, `${id}/${task.id}`);
   }
 });
