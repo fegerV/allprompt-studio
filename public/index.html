@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AllPrompt — локальная студия промптов</title>
+  <meta name="description" content="AllPrompt — локальная веб-студия промптов для видео- и имидж-моделей. Работает на Ollama и Gemma 4.">
+  <meta name="theme-color" content="#0c0f0d">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.7 4.6L18 9.3l-4.3 1.7L12 15.6l-1.7-4.6L6 9.3l4.3-1.7L12 3Z"/><path d="m19 14.8.8 2.2 2.2.8-2.2.8L19 20.8l-.8-2.2-2.2-.8 2.2-.8.8-2.2ZM5 3.5l.6 1.6 1.6.6-1.6.6L5 7.9l-.6-1.6-1.6-.6 1.6-.6L5 3.5Z"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 2 2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2L12 2Z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8.2"/><path d="M3 3.5v4.7h4.7M12 7.5V12l3 1.8"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2.8 2.85 5.8 6.4.93-4.63 4.5 1.1 6.37L12 17.4l-5.72 3 1.1-6.37-4.63-4.5 6.4-.93L12 2.8Z"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 17 5-4.5 4 3.5 2.5-2 4.5 4"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.7-3.7"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 6.8"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1Z"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.6 2.6 0 1 1 4.3 2c-.9.7-1.4 1.2-1.4 2.3M12.5 17h.01"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4 18.5v1A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-1"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M4 12h9.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8.2A7.5 7.5 0 0 1 19 9l1 3M18 15.8A7.5 7.5 0 0 1 5 15l-1-3"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 20 4.2-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20ZM13.8 7.4l3 3"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3.5 12.3 8.5 4.7 8.5-4.7M3.5 16.2 12 21l8.5-4.8"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.4 3 7.8 7.5 9.5 4.5-1.7 7.5-5.1 7.5-9.5V6L12 3Z"/><path d="m8.8 12.1 2.2 2.2 4.2-4.4"/></symbol>
+    <symbol id="i-chevron-updown" viewBox="0 0 24 24"><path d="m7 9 5-5 5 5M7 15l5 5 5-5"/></symbol>
+  </svg>
+
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar" aria-label="Навигация AllPrompt">
+      <div class="sidebar-top">
+        <a class="brand" href="#studio" aria-label="AllPrompt — в конструктор">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32"><path d="M16 4.5v23M5.5 10.2l21 11.6M26.5 10.2l-21 11.6"/><circle cx="16" cy="16" r="3.6" fill="currentColor" stroke="none"/></svg>
+          </span>
+          <span class="brand-name"><span>All</span><em>Prompt</em></span>
+        </a>
+        <p class="brand-tagline">Локальная студия промптов</p>
+      </div>
+
+      <button class="new-prompt-btn" id="newPromptBtn" type="button">
+        <span class="new-icon"><svg><use href="#i-plus"></use></svg></span>
+        <span>Новый промпт</span>
+        <kbd>N</kbd>
+      </button>
+
+      <nav class="nav" aria-label="Разделы">
+        <button class="nav-item is-active" type="button" data-view="studio">
+          <svg><use href="#i-sparkles"></use></svg>
+          <span>Конструктор</span>
+        </button>
+        <button class="nav-item" type="button" data-view="history">
+          <svg><use href="#i-history"></use></svg>
+          <span>История</span>
+          <span class="nav-count" id="navHistoryCount">0</span>
+        </button>
+        <button class="nav-item" type="button" data-view="favorites">
+          <svg><use href="#i-star"></use></svg>
+          <span>Избранное</span>
+          <span class="nav-count" id="navFavoritesCount">0</span>
+        </button>
+        <button class="nav-item" type="button" data-view="templates">
+          <svg><use href="#i-layers"></use></svg>
+          <span>Шаблоны</span>
+        </button>
+      </nav>
+
+      <div class="side-section">
+        <div class="side-label">Целевая модель</div>
+        <button class="side-target" id="sideTargetBtn" type="button" aria-label="Сменить целевую модель">
+          <span class="target-mark target-mark-sm" id="sideTargetMark">H3</span>
+          <span class="side-target-copy">
+            <strong id="sideTargetName">MiniMax H3</strong>
+            <small id="sideTargetMeta">Видео · Текст → видео</small>
+          </span>
+          <svg class="side-target-chevron"><use href="#i-chevron-updown"></use></svg>
+        </button>
+      </div>
+
+      <div class="side-section side-recent-section">
+        <div class="side-label">Недавние</div>
+        <div class="side-recent" id="sideRecent"></div>
+      </div>
+
+      <div class="side-spacer"></div>
+
+      <div class="side-footer">
+        <button class="ollama-card" id="ollamaCardBtn" type="button" aria-label="Открыть настройки Ollama">
+          <span class="status-dot" id="ollamaCardDot"></span>
+          <span class="ollama-card-copy">
+            <strong>Ollama <span id="ollamaCardState">проверяем…</span></strong>
+            <small id="ollamaCardModel">gemma4:12b</small>
+          </span>
+          <svg><use href="#i-sliders"></use></svg>
+        </button>
+        <button class="nav-item nav-item-settings" type="button" data-view="settings">
+          <svg><use href="#i-sliders"></use></svg>
+          <span>Настройки</span>
+        </button>
+        <p class="side-version">AllPrompt 1.0 <span>·</span> всё остаётся на ПК</p>
+      </div>
+    </aside>
+    <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-label="Закрыть меню" hidden></button>
+
+    <div class="main-area">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Открыть меню">
+          <svg><use href="#i-menu"></use></svg>
+        </button>
+        <div class="topbar-title">
+          <span class="eyebrow" id="pageEyebrow">ПРОМПТ-СТУДИЯ</span>
+          <h1 id="pageTitle">Конструктор</h1>
+        </div>
+        <div class="topbar-actions">
+          <button class="status-pill" id="topOllamaBtn" type="button" title="Открыть настройки Ollama">
+            <span class="status-dot" id="topOllamaDot"></span>
+            <span id="topOllamaText">Ollama · проверка</span>
+          </button>
+          <button class="icon-btn" id="themeBtn" type="button" aria-label="Переключить тему" title="Переключить тему">
+            <svg id="themeIcon"><use href="#i-sun"></use></svg>
+          </button>
+          <button class="icon-btn" id="helpBtn" type="button" aria-label="Как это работает" title="Как это работает">
+            <svg><use href="#i-help"></use></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="main-content" id="mainContent">
+        <!-- Конструктор -->
+        <section class="view" id="view-studio" aria-label="Конструктор промпта">
+          <div class="studio-grid">
+            <div class="composer-col" id="composerCol">
+              <section class="panel target-panel" id="targetPanel" data-lock>
+                <div class="panel-head">
+                  <span class="eyebrow">01 / ЦЕЛЬ</span>
+                  <button class="text-btn" id="changeTargetBtn" type="button">
+                    Сменить модель
+                    <svg><use href="#i-arrow-right"></use></svg>
+                  </button>
+                </div>
+                <div class="target-head">
+                  <span class="target-mark target-mark-lg" id="targetMark">H3</span>
+                  <div class="target-head-copy">
+                    <div class="target-title-line">
+                      <h2 id="targetName">MiniMax H3</h2>
+                      <span class="category-badge" id="targetCategory">Видео</span>
+                    </div>
+                    <p class="target-vendor" id="targetVendor">MiniMax · Hailuo</p>
+                  </div>
+                </div>
+                <p class="target-tagline" id="targetTagline"></p>
+                <div class="field-label-row">
+                  <span class="field-label">Режим работы</span>
+                  <span class="field-hint" id="taskHint"></span>
+                </div>
+                <div class="task-pills" id="taskPills" role="group" aria-label="Режим работы"></div>
+              </section>
+
+              <section class="panel idea-panel" id="ideaPanel" data-lock>
+                <div class="panel-head">
+                  <span class="eyebrow">02 / ИДЕЯ</span>
+                  <button class="text-btn" id="exampleBtn" type="button" title="Подставить пример идеи">
+                    <svg><use href="#i-spark"></use></svg>
+                    Пример
+                  </button>
+                </div>
+                <label class="sr-only" for="briefInput">Описание идеи</label>
+                <textarea id="briefInput" class="brief-input" rows="5" maxlength="6000" placeholder="Опишите, что должно произойти…"></textarea>
+                <div class="idea-under">
+                  <span class="char-count" id="briefCount">0 / 6000</span>
+                  <span class="idea-tip">Пишите своими словами — детали и структуру добавит Gemma 4</span>
+                </div>
+                <details class="extra-details" id="extraDetails">
+                  <summary>
+                    <span>Точные детали и ограничения</span>
+                    <span class="extra-state" id="extraState">необязательно</span>
+                  </summary>
+                  <label class="sr-only" for="extraInput">Точные детали и ограничения</label>
+                  <textarea id="extraInput" rows="3" maxlength="6000" placeholder="Точные реплики, текст на изображении, что обязательно сохранить или чего избегать…"></textarea>
+                </details>
+              </section>
+
+              <section class="panel refs-panel" id="refsPanel" data-lock>
+                <div id="refsContent"></div>
+              </section>
+
+              <section class="panel look-panel" id="lookPanel" data-lock>
+                <div class="panel-head">
+                  <span class="eyebrow">03 / КАДР</span>
+                  <span class="field-hint">Влияет на композицию и подачу</span>
+                </div>
+
+                <div class="field-block">
+                  <div class="field-label">Формат кадра</div>
+                  <div class="aspect-row" id="aspectRow" role="group" aria-label="Формат кадра"></div>
+                </div>
+
+                <div class="field-block" id="durationBlock">
+                  <div class="field-label-row">
+                    <span class="field-label">Длительность</span>
+                    <span class="field-value" id="durationLabel">8 секунд</span>
+                  </div>
+                  <div class="chip-row" id="durationRow" role="group" aria-label="Длительность"></div>
+                </div>
+
+                <div class="look-grid">
+                  <label class="select-field">
+                    <span>Стиль</span>
+                    <span class="select-wrap">
+                      <select id="styleSelect"></select>
+                      <svg><use href="#i-chevron"></use></svg>
+                    </span>
+                  </label>
+                  <label class="select-field">
+                    <span>Свет</span>
+                    <span class="select-wrap">
+                      <select id="lightingSelect"></select>
+                      <svg><use href="#i-chevron"></use></svg>
+                    </span>
+                  </label>
+                  <label class="select-field">
+                    <span id="cameraLabel">Камера</span>
+                    <span class="select-wrap">
+                      <select id="cameraSelect"></select>
+                      <svg><use href="#i-chevron"></use></svg>
+                    </span>
+                  </label>
+                  <label class="select-field">
+                    <span>Язык промпта</span>
+                    <span class="select-wrap">
+                      <select id="languageSelect">
+                        <option value="en">English — рекомендуется</option>
+                        <option value="ru">Русский</option>
+                        <option value="brief">Как в описании</option>
+                      </select>
+                      <svg><use href="#i-chevron"></use></svg>
+                    </span>
+                  </label>
+                </div>
+                <p class="look-note" id="languageNote" hidden></p>
+              </section>
+
+              <div class="generate-bar" id="generateBar">
+                <button class="btn-generate" id="generateBtn" type="button">
+                  <span class="generate-icon" id="generateIcon"><svg><use href="#i-sparkles"></use></svg></span>
+                  <span class="generate-title" id="generateLabel">Создать промпт</span>
+                  <kbd id="generateKbd">Ctrl ↵</kbd>
+                </button>
+                <div class="generate-meta">
+                  <span class="privacy-dot"></span>
+                  <span>Локально</span>
+                  <span class="meta-sep">·</span>
+                  <span id="generateModelName">gemma4:12b</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="output-col">
+              <section class="output-panel" id="outputPanel" aria-label="Готовый промпт">
+                <header class="output-head">
+                  <div class="output-head-title">
+                    <span class="eyebrow">РЕЗУЛЬТАТ</span>
+                    <h2>Готовый промпт</h2>
+                  </div>
+                  <div class="output-head-right">
+                    <span class="output-target-pill" id="outputTargetPill"></span>
+                    <span class="gen-status" id="genStatus" hidden aria-live="polite">
+                      <span class="mini-spinner" id="genStatusSpinner"></span>
+                      <span id="genStatusText">Загрузка…</span>
+                    </span>
+                  </div>
+                </header>
+
+                <div class="output-body" id="outputBody">
+                  <div class="empty-state" id="emptyState">
+                    <div class="empty-art" aria-hidden="true">
+                      <span class="art-ring ring-one"></span>
+                      <span class="art-ring ring-two"></span>
+                      <span class="art-paper"><i></i><i></i><i></i><i class="short"></i></span>
+                      <span class="art-spark"><svg><use href="#i-sparkles"></use></svg></span>
+                    </div>
+                    <h3>Здесь появится ваш промпт</h3>
+                    <p class="empty-copy">
+                      Опишите идею слева. Gemma 4 превратит её в готовый промпт для
+                      <strong id="emptyTargetName">MiniMax H3</strong> — с нужной структурой, деталями и акцентами.
+                    </p>
+                    <div class="empty-steps">
+                      <div class="empty-step">
+                        <span>01</span>
+                        <p><strong>Опишите идею</strong>обычными словами, как другу</p>
+                      </div>
+                      <div class="empty-step">
+                        <span>02</span>
+                        <p><strong>Настройте кадр</strong>формат, стиль, свет и референсы</p>
+                      </div>
+                      <div class="empty-step">
+                        <span>03</span>
+                        <p><strong>Создайте промпт</strong>и доработайте его одной фразой</p>
+                      </div>
+                    </div>
+                    <div class="format-preview">
+                      <span class="format-label">СТРУКТУРА ДЛЯ <b id="emptyTargetName2">MiniMax H3</b></span>
+                      <div class="skeleton-chips" id="skeletonChips"></div>
+                    </div>
+                  </div>
+
+                  <div class="result" id="resultArea" hidden>
+                    <div class="result-meta">
+                      <div class="result-target" id="resultTarget"></div>
+                      <div class="result-meta-right">
+                        <span class="result-counts" id="resultCounts">0 слов</span>
+                        <button class="icon-btn icon-btn-sm" id="undoBtn" type="button" title="Вернуть предыдущий вариант" aria-label="Вернуть предыдущий вариант" disabled>
+                          <svg><use href="#i-undo"></use></svg>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class="prompt-stage" id="promptStage">
+                      <div class="prompt-label-row">
+                        <span class="prompt-label">PROMPT</span>
+                        <button class="mini-copy" id="copyTopBtn" type="button">
+                          <svg><use href="#i-copy"></use></svg>
+                          <span>Копировать</span>
+                        </button>
+                      </div>
+                      <label class="sr-only" for="promptOutput">Готовый промпт</label>
+                      <textarea id="promptOutput" class="prompt-output" spellcheck="false" placeholder=""></textarea>
+                      <div class="stream-overlay" id="streamOverlay" hidden>
+                        <span class="orbit-spinner" aria-hidden="true"></span>
+                        <strong id="streamTitle">Gemma 4 думает…</strong>
+                        <span id="streamSub">Обычно это занимает несколько секунд</span>
+                      </div>
+                    </div>
+
+                    <div class="negative-stage" id="negativeStage" hidden>
+                      <div class="prompt-label-row">
+                        <span class="prompt-label prompt-label-negative">NEGATIVE PROMPT</span>
+                        <button class="mini-copy" id="copyNegBtn" type="button">
+                          <svg><use href="#i-copy"></use></svg>
+                          <span>Копировать</span>
+                        </button>
+                      </div>
+                      <label class="sr-only" for="negativeOutput">Negative prompt</label>
+                      <textarea id="negativeOutput" class="negative-output" spellcheck="false"></textarea>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="output-actions" id="outputActions" hidden>
+                  <div class="actions-left">
+                    <button class="btn btn-accent btn-copy-main" id="copyBtn" type="button">
+                      <svg><use href="#i-copy"></use></svg>
+                      <span id="copyLabel">Копировать промпт</span>
+                    </button>
+                    <button class="btn btn-quiet" id="favoriteBtn" type="button">
+                      <svg><use href="#i-star"></use></svg>
+                      <span id="favoriteLabel">В избранное</span>
+                    </button>
+                    <button class="icon-btn" id="downloadBtn" type="button" title="Скачать .txt" aria-label="Скачать промпт в TXT">
+                      <svg><use href="#i-download"></use></svg>
+                    </button>
+                    <button class="icon-btn" id="clearResultBtn" type="button" title="Очистить результат" aria-label="Очистить результат">
+                      <svg><use href="#i-trash"></use></svg>
+                    </button>
+                  </div>
+                  <span class="output-usage" id="outputUsage"></span>
+                </div>
+
+                <footer class="refine-panel" id="refinePanel" hidden>
+                  <div class="refine-head">
+                    <span class="refine-title"><svg><use href="#i-spark"></use></svg> Доработать</span>
+                    <div class="refine-quick" id="refineQuick">
+                      <button type="button" class="refine-chip" data-refine="Сделай промпт короче и плотнее, сохрани все ключевые детали.">Короче</button>
+                      <button type="button" class="refine-chip" data-refine="Добавь выразительных конкретных деталей: фактуру, свет, движение и атмосферу, не меняя смысл.">Детальнее</button>
+                      <button type="button" class="refine-chip" data-refine="Усиль кинематографичность: свет, композиция и движение камеры. Не добавляй новых сюжетных событий.">Кинематографичнее</button>
+                      <button type="button" class="refine-chip" data-refine="Упрости формулировки, убери лишние эпитеты и повторы. Сохрани формат и ключевые детали.">Проще</button>
+                    </div>
+                  </div>
+                  <form class="refine-form" id="refineForm">
+                    <label class="sr-only" for="refineInput">Что изменить в промпте</label>
+                    <input id="refineInput" type="text" maxlength="1000" autocomplete="off" placeholder="Что изменить? Например: добавь крупный план и больше деталей…" disabled>
+                    <button class="refine-send" id="refineBtn" type="submit" title="Применить правку" aria-label="Применить правку" disabled>
+                      <svg><use href="#i-arrow-up"></use></svg>
+                    </button>
+                  </form>
+                </footer>
+              </section>
+
+              <div class="studio-note">
+                <span class="studio-note-icon"><svg><use href="#i-shield"></use></svg></span>
+                <p><strong>Всё остаётся у вас.</strong> Идея и референсы уходят только в локальную Ollama. Целевая модель получает уже готовый текстовый промпт — его вы копируете сами.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- История и избранное -->
+        <section class="view page-view" id="view-library" aria-label="Библиотека промптов" hidden>
+          <div class="view-lead">
+            <div>
+              <h2 id="libraryHeading">История</h2>
+              <p id="libraryLead">Все созданные промпты хранятся в этом браузере.</p>
+            </div>
+            <div class="lead-actions">
+              <button class="btn btn-quiet" id="libraryExportBtn" type="button">
+                <svg><use href="#i-download"></use></svg>
+                Экспорт
+              </button>
+              <button class="btn btn-quiet btn-danger-quiet" id="libraryClearBtn" type="button">
+                <svg><use href="#i-trash"></use></svg>
+                Очистить
+              </button>
+            </div>
+          </div>
+          <div class="library-toolbar">
+            <div class="search-box">
+              <svg><use href="#i-search"></use></svg>
+              <label class="sr-only" for="historySearch">Поиск по истории</label>
+              <input id="historySearch" type="search" autocomplete="off" placeholder="Поиск: идея, промпт, модель…">
+            </div>
+            <div class="filter-pills" id="historyFilters" role="group" aria-label="Фильтр по типу"></div>
+          </div>
+          <div class="history-grid" id="historyList"></div>
+        </section>
+
+        <!-- Шаблоны -->
+        <section class="view page-view" id="view-templates" aria-label="Шаблоны идей" hidden>
+          <div class="view-lead">
+            <div>
+              <h2>Начните с хорошей идеи</h2>
+              <p>Готовые сценарии для разных моделей. Откройте шаблон, измените детали под себя — и создавайте промпт.</p>
+            </div>
+            <div class="filter-pills" id="templateFilters" role="group" aria-label="Фильтр шаблонов"></div>
+          </div>
+          <div class="template-grid" id="templateGrid"></div>
+        </section>
+
+        <!-- Настройки -->
+        <section class="view page-view" id="view-settings" aria-label="Настройки" hidden>
+          <div class="view-lead">
+            <div>
+              <h2>Подключение и предпочтения</h2>
+              <p>Здесь выбирается модель, которая пишет промпты, и хранятся ваши локальные данные.</p>
+            </div>
+          </div>
+          <div class="settings-grid">
+            <div class="settings-col">
+              <section class="panel settings-panel">
+                <div class="panel-head">
+                  <span class="eyebrow">01 / ПОДКЛЮЧЕНИЕ</span>
+                  <span class="settings-status" id="settingsConnectionBadge"></span>
+                </div>
+                <h2>Ollama на этом компьютере</h2>
+                <p class="settings-lead">AllPrompt обращается к Ollama через небольшой локальный сервер. Ваш браузер не отправляет данные сторонним сервисам.</p>
+                <div class="conn-box" id="settingsConnection"></div>
+                <form class="url-form" id="ollamaUrlForm" novalidate>
+                  <label for="ollamaUrlInput">Адрес API Ollama</label>
+                  <div class="url-row">
+                    <input id="ollamaUrlInput" type="url" inputmode="url" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:11434">
+                    <button class="btn btn-quiet" id="ollamaCheckBtn" type="submit">Проверить</button>
+                  </div>
+                  <p class="field-help">Обычно это <code>http://127.0.0.1:11434</code>. Можно указать Ollama на другом компьютере в вашей сети.</p>
+                </form>
+              </section>
+
+              <section class="panel settings-panel">
+                <div class="panel-head">
+                  <span class="eyebrow">02 / ПРОМПТ-МОДЕЛЬ</span>
+                  <button class="text-btn" id="settingsRefreshModels" type="button" title="Обновить список моделей">
+                    <svg><use href="#i-refresh"></use></svg>
+                    Обновить
+                  </button>
+                </div>
+                <h2>Кто пишет промпты</h2>
+                <p class="settings-lead">Выберите установленную модель Ollama. Рекомендуем Gemma 4: она хорошо держит структуру и понимает изображения.</p>
+                <div class="model-list" id="settingsModels"></div>
+                <div class="install-hint" id="installHint" hidden>
+                  <span>Нужной модели нет? Установите её в терминале:</span>
+                  <code id="installCommand">ollama pull gemma4:12b</code>
+                  <button class="mini-copy" id="copyInstallBtn" type="button"><svg><use href="#i-copy"></use></svg><span>Копировать</span></button>
+                </div>
+              </section>
+
+              <section class="panel settings-panel">
+                <div class="panel-head">
+                  <span class="eyebrow">03 / ГЕНЕРАЦИЯ</span>
+                </div>
+                <h2>Характер ответов</h2>
+                <p class="settings-lead">Эти параметры применяются к каждому новому запросу. Значения по умолчанию подходят для большинства случаев.</p>
+                <div class="slider-field">
+                  <div class="slider-head">
+                    <label for="temperatureRange">Температура</label>
+                    <span id="temperatureValue">0.70</span>
+                  </div>
+                  <input id="temperatureRange" type="range" min="0.2" max="1" step="0.05" value="0.7">
+                  <div class="slider-scale"><span>Точнее и стабильнее</span><span>Свободнее и разнообразнее</span></div>
+                </div>
+                <div class="settings-row">
+                  <div>
+                    <label for="contextSelect">Размер контекста</label>
+                    <p class="field-help">Больше контекста — длиннее инструкции и референсы, но выше расход видеопамяти.</p>
+                  </div>
+                  <span class="select-wrap select-wrap-sm">
+                    <select id="contextSelect">
+                      <option value="4096">4 096</option>
+                      <option value="8192">8 192</option>
+                      <option value="12288">12 288</option>
+                      <option value="16384">16 384</option>
+                      <option value="32768">32 768</option>
+                    </select>
+                    <svg><use href="#i-chevron"></use></svg>
+                  </span>
+                </div>
+                <label class="check-row" for="thinkingToggle">
+                  <input id="thinkingToggle" type="checkbox">
+                  <span>
+                    <strong>Глубокое рассуждение</strong>
+                    <small>Модель сначала обдумывает ответ. Точнее для сложных сцен, но заметно медленнее.</small>
+                  </span>
+                </label>
+              </section>
+
+              <section class="panel settings-panel">
+                <div class="panel-head">
+                  <span class="eyebrow">04 / СВОИ МОДЕЛИ</span>
+                  <button class="text-btn" id="addCustomBtn2" type="button">
+                    <svg><use href="#i-plus"></use></svg>
+                    Добавить
+                  </button>
+                </div>
+                <h2>Модели, которых нет в каталоге</h2>
+                <p class="settings-lead">Опишите правила письма один раз — и профиль появится в общем списке целевых моделей.</p>
+                <div class="custom-target-list" id="customTargetList"></div>
+              </section>
+            </div>
+
+            <div class="settings-col">
+              <section class="panel settings-panel">
+                <div class="panel-head">
+                  <span class="eyebrow">05 / ОФОРМЛЕНИЕ</span>
+                </div>
+                <h2>Тема интерфейса</h2>
+                <p class="settings-lead">Тёмная — для работы вечером. Светлая — как чистый лист. «Системная» следует настройке Windows.</p>
+                <div class="theme-options" id="themeOptions" role="group" aria-label="Тема интерфейса">
+                  <button class="theme-option" type="button" data-theme-choice="dark">
+                    <span class="theme-preview theme-preview-dark"><i></i><i></i><i></i></span>
+                    <span>Тёмная</span>
+                  </button>
+                  <button class="theme-option" type="button" data-theme-choice="light">
+                    <span class="theme-preview theme-preview-light"><i></i><i></i><i></i></span>
+                    <span>Светлая</span>
+                  </button>
+                  <button class="theme-option" type="button" data-theme-choice="system">
+                    <span class="theme-preview theme-preview-system"><i></i><i></i><i></i></span>
+                    <span>Системная</span>
+                  </button>
+                </div>
+              </section>
+
+              <section class="panel settings-panel">
+                <div class="panel-head">
+                  <span class="eyebrow">06 / ДАННЫЕ</span>
+                </div>
+                <h2>Локальная библиотека</h2>
+                <p class="settings-lead">История, избранное, черновик и собственные модели хранятся в localStorage этого браузера. Их можно сохранить в файл или перенести.</p>
+                <div class="data-stats" id="dataStats"></div>
+                <div class="data-actions">
+                  <button class="btn btn-quiet" id="exportHistoryBtn" type="button">
+                    <svg><use href="#i-download"></use></svg>
+                    Экспортировать историю
+                  </button>
+                  <button class="btn btn-quiet" id="importHistoryBtn" type="button">
+                    <svg><use href="#i-upload"></use></svg>
+                    Импортировать
+                  </button>
+                  <button class="btn btn-quiet btn-danger-quiet" id="clearAllHistoryBtn" type="button">
+                    <svg><use href="#i-trash"></use></svg>
+                    Очистить историю
+                  </button>
+                </div>
+                <input type="file" id="importHistoryInput" accept="application/json,.json" hidden>
+              </section>
+
+              <section class="panel info-panel">
+                <span class="info-mark"><svg><use href="#i-shield"></use></svg></span>
+                <h2>Что происходит с данными</h2>
+                <ul class="info-list">
+                  <li>Идея, референсы и запрос к модели идут по адресу <code id="infoOllamaBase">http://127.0.0.1:11434</code> — только туда, куда вы указали.</li>
+                  <li>Сгенерированный промпт никуда не отправляется автоматически: вы копируете его и вставляете в Veo, Kling, Midjourney или другую модель сами.</li>
+                  <li>Референсы анализирует Gemma 4. В отличие от оригинала, оригиналы изображений и видео в целевую модель AllPrompt не загружает.</li>
+                  <li>API-ключи не нужны и не запрашиваются.</li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <input type="file" id="refInput" accept="image/jpeg,image/png,image/webp" multiple hidden>
+  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- Выбор целевой модели -->
+  <dialog class="modal modal-wide" id="targetDialog" aria-labelledby="targetDialogTitle">
+    <div class="modal-head">
+      <div>
+        <span class="eyebrow">ЦЕЛЕВАЯ МОДЕЛЬ</span>
+        <h2 id="targetDialogTitle">Для какой модели пишем?</h2>
+        <p>Формат, длина и синтаксис подстроятся под выбранную модель.</p>
+      </div>
+      <button class="icon-btn" id="closeTargetBtn" type="button" aria-label="Закрыть выбор модели">
+        <svg><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="target-toolbar">
+      <div class="search-box">
+        <svg><use href="#i-search"></use></svg>
+        <label class="sr-only" for="targetSearch">Найти модель</label>
+        <input id="targetSearch" type="search" autocomplete="off" placeholder="Найти модель или студию…">
+      </div>
+      <div class="filter-pills" id="targetFilters" role="group" aria-label="Категория модели"></div>
+    </div>
+    <div class="target-list" id="targetList"></div>
+    <div class="modal-foot">
+      <span>Нет нужной модели? Добавьте собственные правила письма.</span>
+      <button class="btn btn-quiet" id="targetAddCustomBtn" type="button">
+        <svg><use href="#i-plus"></use></svg>
+        Своя модель
+      </button>
+    </div>
+  </dialog>
+
+  <!-- Своя целевая модель -->
+  <dialog class="modal modal-medium" id="customTargetDialog" aria-labelledby="customDialogTitle">
+    <form id="customForm" novalidate>
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">СВОЙ ПРОФИЛЬ</span>
+          <h2 id="customDialogTitle">Добавить целевую модель</h2>
+          <p>Задайте имя, тип и правила, по которым Gemma 4 будет собирать для неё промпты.</p>
+        </div>
+        <button class="icon-btn" id="customCloseBtn" type="button" aria-label="Закрыть">
+          <svg><use href="#i-x"></use></svg>
+        </button>
+      </div>
+      <div class="custom-form-grid">
+        <label class="form-field">
+          <span>Название модели</span>
+          <input id="customName" type="text" maxlength="48" autocomplete="off" placeholder="Например, Runway Aleph">
+        </label>
+        <label class="form-field">
+          <span>Тип результата</span>
+          <span class="select-wrap">
+            <select id="customCategory">
+              <option value="video">Видео</option>
+              <option value="image">Изображение</option>
+            </select>
+            <svg><use href="#i-chevron"></use></svg>
+          </span>
+        </label>
+        <label class="form-field form-field-full">
+          <span>Короткое описание <em>необязательно</em></span>
+          <input id="customTagline" type="text" maxlength="140" autocomplete="off" placeholder="Например: динамичные продуктовые ролики">
+        </label>
+        <label class="form-field form-field-full">
+          <span>Правила письма для этой модели <b>обязательно</b></span>
+          <textarea id="customGuide" rows="10" maxlength="8000" placeholder="Опишите, как модель любит промпты:&#10;— структура и длина описания;&#10;— синтаксис и параметры в конце;&#10;— как оформлять диалоги, звук и текст в кадре;&#10;— что важно сохранять при редактировании по референсу;"></textarea>
+          <small class="field-help">Gemma 4 будет следовать этим правилам как основной инструкции. Если целевая модель лучше понимает английский, пишите правила по-английски.</small>
+        </label>
+        <label class="check-row check-row-box form-field-full" for="customSupportsNegative">
+          <input id="customSupportsNegative" type="checkbox">
+          <span>
+            <strong>Нужен отдельный negative prompt</strong>
+            <small>Модель будет возвращать два поля: основной промпт и список исключений.</small>
+          </span>
+        </label>
+      </div>
+      <div class="form-error" id="customError" role="alert" hidden></div>
+      <div class="modal-foot">
+        <span class="field-help">Профиль хранится только в этом браузере.</span>
+        <div class="modal-buttons">
+          <button class="btn btn-quiet" id="customCancelBtn" type="button">Отмена</button>
+          <button class="btn btn-accent" id="customSubmitBtn" type="submit">Сохранить модель</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Подтверждение -->
+  <dialog class="modal modal-small" id="confirmDialog" aria-labelledby="confirmTitle">
+    <div class="modal-head">
+      <div>
+        <span class="eyebrow" id="confirmEyebrow">ПОДТВЕРДИТЕ ДЕЙСТВИЕ</span>
+        <h2 id="confirmTitle">Точно продолжить?</h2>
+      </div>
+    </div>
+    <p class="confirm-message" id="confirmMessage"></p>
+    <div class="modal-foot">
+      <span></span>
+      <div class="modal-buttons">
+        <button class="btn btn-quiet" id="confirmCancelBtn" type="button">Отмена</button>
+        <button class="btn btn-danger" id="confirmOkBtn" type="button">Продолжить</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Справка -->
+  <dialog class="modal modal-medium" id="helpDialog" aria-labelledby="helpDialogTitle">
+    <div class="modal-head">
+      <div>
+        <span class="eyebrow">КАК ЭТО РАБОТАЕТ</span>
+        <h2 id="helpDialogTitle">От идеи до готового промпта</h2>
+        <p>Четыре шага и одна локальная модель, которая знает правила разных генераторов.</p>
+      </div>
+      <button class="icon-btn" id="closeHelpBtn" type="button" aria-label="Закрыть справку">
+        <svg><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="help-steps">
+      <div class="help-step">
+        <span>01</span>
+        <div><h3>Выберите целевую модель</h3><p>Это модель, для которой нужен промпт: MiniMax H3 Image, FLUX 3 Image Klein, Qwen Image 2.1 Turbo, Z-Image, Krea 2, Boogu Turbo, ERNIE Image Turbo, Ideogram 4.6 Dev, LTX-2.5, а также Veo, Sora, Midjourney и другие. Фильтр «Редактирование» показывает модели с режимом правки по референсам. У каждой — свои правила формата, света, камеры и текста.</p></div>
+      </div>
+      <div class="help-step">
+        <span>02</span>
+        <div><h3>Опишите идею простыми словами</h3><p>Не нужно помнить синтаксис. Напишите, что происходит, что важно сохранить, какие реплики или надписи должны быть точными. Gemma 4 превратит это в структуру.</p></div>
+      </div>
+      <div class="help-step">
+        <span>03</span>
+        <div><h3>Добавьте референсы, если они нужны</h3><p>Для режимов «Первый кадр», «Референсы» и «Редактировать» прикрепите изображения. В редактировании порядок референсов важен: у большинства моделей первый файл задаёт исходный кадр, а следующие несут одежду, объект или стиль. Gemma 4 посмотрит на них локально. В саму целевую модель файлы нужно загрузить отдельно — AllPrompt пишет только текст промпта.</p></div>
+      </div>
+      <div class="help-step">
+        <span>04</span>
+        <div><h3>Создайте, проверьте и доработайте</h3><p>Готовый промпт можно редактировать вручную, попросить сделать короче или детальнее, скопировать и вставить в целевую модель. Каждая удачная версия попадает в историю.</p></div>
+      </div>
+    </div>
+    <div class="help-note">
+      <svg><use href="#i-info"></use></svg>
+      <p><strong>Первый запуск Gemma 4 может занять несколько минут</strong> — Ollama загружает модель в память. Следующие ответы обычно быстрее. Прогресс виден в строке состояния над промптом.</p>
+    </div>
+    <div class="modal-foot">
+      <span></span>
+      <button class="btn btn-accent" id="helpDoneBtn" type="button">Понятно</button>
+    </div>
+  </dialog>
+
+  <template id="templateCardTpl"></template>
+</body>
+</html>

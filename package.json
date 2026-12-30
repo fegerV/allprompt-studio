@@ -1,0 +1,14 @@
+{
+  "name": "allprompt",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AllPrompt — локальная студия промптов для видео- и имидж-моделей на базе Ollama и Gemma 4.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/catalog.test.mjs tests/prompt-builder.test.mjs"
+  }
+}
