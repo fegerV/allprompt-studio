@@ -2,6 +2,7 @@
 // Никаких внешних библиотек: только DOM, fetch и localStorage.
 
 import { generateIdea, parseSeedWords, pickRandomSeedWords, RANDOM_SEED_SETS } from './random-ideas.js';
+import { promptModelLabel as formatPromptModelLabel } from './model-label.js';
 
 const STORE = {
   settings: 'allprompt.settings.v1',
@@ -690,6 +691,26 @@ function categoryLabel(category) {
   return state.catalog?.categories?.[category]?.label || (category === 'image' ? 'Изображения' : 'Видео');
 }
 
+function promptModelLabel(model = state.settings.model) {
+  return formatPromptModelLabel(model);
+}
+
+function syncPromptModelLabels() {
+  const label = promptModelLabel();
+  for (const element of [
+    els.ideaModelName,
+    els.emptyModelName,
+    els.infoModelName,
+    els.customDialogModelName,
+    els.customGuideModelName,
+    els.helpIdeaModelName,
+    els.helpRefsModelName,
+    els.helpFirstRunModelName,
+  ]) {
+    if (element) element.textContent = label;
+  }
+}
+
 function dotClass(status) {
   return status === 'online' ? 'is-online' : status === 'offline' ? 'is-offline' : 'is-checking';
 }
@@ -821,11 +842,11 @@ function refsLeadMarkup(task) {
     case 'edit':
       return 'Первый референс — <strong>исходное изображение</strong>. Остальные помогут описать стиль, детали или композицию.';
     case 'first-frame':
-      return 'Прикрепите <strong>стартовый кадр</strong> — Gemma 4 начнёт описание с него и разовьёт действие вперёд.';
+      return `Прикрепите <strong>стартовый кадр</strong> — ${escapeHtml(promptModelLabel())} начнёт описание с него и разовьёт действие вперёд.`;
     case 'last-frame':
       return 'Прикрепите <strong>финальный кадр</strong> — промпт построит путь, который приведёт к нему в конце.';
     case 'first-last':
-      return 'Прикрепите <strong>два ключевых кадра</strong>: первый — начало, второй — финал. Gemma 4 опишет непрерывный путь между ними.';
+      return `Прикрепите <strong>два ключевых кадра</strong>: первый — начало, второй — финал. ${escapeHtml(promptModelLabel())} опишет непрерывный путь между ними.`;
     case 'reference':
       return 'Прикрепите от 1 до 4 изображений и укажите роль каждого: внешность, объект, стиль, композиция, локация или движение.';
     default:
@@ -900,7 +921,7 @@ function renderRefs() {
     <p class="refs-lead">${refsLeadMarkup(task)}</p>
     ${notice}
     <div class="refs-grid">${cards}${addTile}</div>
-    <p class="refs-note">${icon('info')}<span>Gemma 4 смотрит на референсы локально. В целевую модель прикрепите эти файлы отдельно — AllPrompt Studio пишет только текстовый промпт.</span></p>
+    <p class="refs-note">${icon('info')}<span>${escapeHtml(promptModelLabel())} смотрит на референсы локально. В целевую модель прикрепите эти файлы отдельно — AllPrompt Studio пишет только текстовый промпт.</span></p>
   `;
   els.refsPanel.classList.remove('is-dragging');
   els.refsPanel.dataset.targetName = target?.name || '';
@@ -1288,17 +1309,18 @@ function updateStreamOverlay() {
   if (!visible) return;
   const waiting = state.genStage === 'waiting';
   const refine = state.genKind === 'refine';
+  const writer = promptModelLabel(state.genModel || state.settings.model);
   if (state.genStage === 'thinking') {
     els.streamTitle.textContent = refine ? 'Улучшаю промпт…' : 'Размышляю над сценой…';
     els.streamSub.textContent = 'Модель обдумывает ответ — это может занять немного больше времени.';
   } else if (waiting) {
-    els.streamTitle.textContent = refine ? 'Улучшаю промпт…' : 'Gemma 4 пишет…';
+    els.streamTitle.textContent = refine ? 'Улучшаю промпт…' : `${writer} пишет…`;
     els.streamSub.textContent =
       Date.now() - state.genStartedAt > 12000
         ? 'Ollama всё ещё загружает модель в память. Первый запуск может занять несколько минут.'
         : 'Ollama загружает модель в память. Первый запуск может занять несколько минут.';
   } else {
-    els.streamTitle.textContent = refine ? 'Улучшаю промпт…' : 'Gemma 4 пишет…';
+    els.streamTitle.textContent = refine ? 'Улучшаю промпт…' : `${writer} пишет…`;
     els.streamSub.textContent = 'Осталось дождаться первых слов…';
   }
 }
@@ -1332,6 +1354,7 @@ function renderGenerationControls() {
   });
   els.promptOutput.readOnly = generating;
   els.negativeOutput.readOnly = generating;
+  syncPromptModelLabels();
   renderModelMemory();
 }
 
@@ -2971,7 +2994,7 @@ async function useHistoryEntry(entryId) {
   state.outputLanguage = target.forceEnglish ? 'en' : fields.outputLanguage;
   state.refs = [];
   state.refsNotice = entry.refsMeta?.length
-    ? 'В истории не сохраняются изображения. Прикрепите референсы заново, если хотите, чтобы Gemma 4 снова на них опиралась.'
+    ? `В истории не сохраняются изображения. Прикрепите референсы заново, если хотите, чтобы ${promptModelLabel()} снова на них опиралась.`
     : '';
   state.stats = entry.stats || null;
   state.undoStack = [];
@@ -3418,7 +3441,7 @@ async function submitCustomForm(event) {
     return;
   }
   if (!guide) {
-    showCustomError('Опишите правила письма для этой модели — без них Gemma 4 не сможет следовать профилю.', els.customGuide);
+    showCustomError(`Опишите правила письма для этой модели — без них ${promptModelLabel()} не сможет следовать профилю.`, els.customGuide);
     return;
   }
   const editing = state.editingCustomId
@@ -3757,8 +3780,8 @@ function updateRandomDialogMode() {
   els.randomDialogTitle.textContent = mode === 'edit' ? 'Случайная правка' : 'Случайный промпт';
   els.randomDialogDesc.textContent =
     mode === 'edit'
-      ? 'Введите одно или несколько слов — соберу случайное изменение для референса, а Gemma напишет промпт под выбранную модель.'
-      : 'Введите одно или несколько слов — соберу случайную сцену, а Gemma напишет промпт под выбранную модель.';
+      ? `Введите одно или несколько слов — соберу случайное изменение для референса, а ${promptModelLabel()} напишет промпт под выбранную модель.`
+      : `Введите одно или несколько слов — соберу случайную сцену, а ${promptModelLabel()} напишет промпт под выбранную модель.`;
   els.randomPreviewLabel.textContent = mode === 'edit' ? 'Случайная правка' : 'Случайная идея';
   els.randomFillBtn.textContent = mode === 'edit' ? 'Вставить правку' : 'Вставить идею';
   els.randomGenerateBtn.hidden = needsRefs && !ready;
@@ -4515,7 +4538,9 @@ function cacheElements() {
     generateLabel: 'generateLabel',
     generateKbd: 'generateKbd',
     generateModelName: 'generateModelName',
+    ideaModelName: 'ideaModelName',
     emptyState: 'emptyState',
+    emptyModelName: 'emptyModelName',
     emptyTargetName: 'emptyTargetName',
     emptyTargetName2: 'emptyTargetName2',
     skeletonChips: 'skeletonChips',
@@ -4594,6 +4619,7 @@ function cacheElements() {
     importHistoryInput: 'importHistoryInput',
     clearAllHistoryBtn: 'clearAllHistoryBtn',
     infoOllamaBase: 'infoOllamaBase',
+    infoModelName: 'infoModelName',
     refInput: 'refInput',
     toastStack: 'toastStack',
     targetDialog: 'targetDialog',
@@ -4605,11 +4631,13 @@ function cacheElements() {
     customTargetDialog: 'customTargetDialog',
     customForm: 'customForm',
     customDialogTitle: 'customDialogTitle',
+    customDialogModelName: 'customDialogModelName',
     customCloseBtn: 'customCloseBtn',
     customName: 'customName',
     customCategory: 'customCategory',
     customTagline: 'customTagline',
     customGuide: 'customGuide',
+    customGuideModelName: 'customGuideModelName',
     customSupportsNegative: 'customSupportsNegative',
     customError: 'customError',
     customCancelBtn: 'customCancelBtn',
@@ -4621,6 +4649,9 @@ function cacheElements() {
     confirmCancelBtn: 'confirmCancelBtn',
     confirmOkBtn: 'confirmOkBtn',
     helpDialog: 'helpDialog',
+    helpIdeaModelName: 'helpIdeaModelName',
+    helpRefsModelName: 'helpRefsModelName',
+    helpFirstRunModelName: 'helpFirstRunModelName',
     closeHelpBtn: 'closeHelpBtn',
     helpDoneBtn: 'helpDoneBtn',
   };

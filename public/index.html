@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AllPrompt Studio — локальная студия промптов</title>
-  <meta name="description" content="AllPrompt Studio — локальная веб-студия промптов для видео- и имидж-моделей. Работает на Ollama и Gemma 4.">
+  <meta name="description" content="AllPrompt Studio — локальная веб-студия промптов для видео- и имидж-моделей. Работает на Ollama с выбранной моделью-промптографом.">
   <meta name="theme-color" content="#0c0f0d">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
@@ -198,7 +198,7 @@
                 <textarea id="briefInput" class="brief-input" rows="5" maxlength="6000" placeholder="Опишите, что должно произойти…"></textarea>
                 <div class="idea-under">
                   <span class="char-count" id="briefCount">0 / 6000</span>
-                  <span class="idea-tip">Пишите своими словами — детали и структуру добавит Gemma 4</span>
+                  <span class="idea-tip">Пишите своими словами — детали и структуру добавит <span id="ideaModelName">выбранная модель</span></span>
                 </div>
                 <details class="extra-details" id="extraDetails">
                   <summary>
@@ -311,7 +311,7 @@
                     </div>
                     <h3>Здесь появится ваш промпт</h3>
                     <p class="empty-copy">
-                      Опишите идею слева. Gemma 4 превратит её в готовый промпт для
+                      Опишите идею слева. <span id="emptyModelName">выбранная модель</span> превратит её в готовый промпт для
                       <strong id="emptyTargetName">MiniMax H3</strong> — с нужной структурой, деталями и акцентами.
                     </p>
                     <div class="empty-steps">
@@ -357,7 +357,7 @@
                       <textarea id="promptOutput" class="prompt-output" spellcheck="false" placeholder=""></textarea>
                       <div class="stream-overlay" id="streamOverlay" hidden>
                         <span class="orbit-spinner" aria-hidden="true"></span>
-                        <strong id="streamTitle">Gemma 4 думает…</strong>
+                        <strong id="streamTitle">Модель думает…</strong>
                         <span id="streamSub">Обычно это занимает несколько секунд</span>
                       </div>
                     </div>
@@ -652,7 +652,7 @@
                 <ul class="info-list">
                   <li>Идея, референсы и запрос к модели идут по адресу <code id="infoOllamaBase">http://127.0.0.1:11434</code> — только туда, куда вы указали.</li>
                   <li>Сгенерированный промпт никуда не отправляется автоматически: вы копируете его и вставляете в Veo, Kling, Midjourney или другую модель сами.</li>
-                  <li>Референсы анализирует Gemma 4. В отличие от оригинала, оригиналы изображений и видео в целевую модель AllPrompt Studio не загружает.</li>
+          <li>Референсы анализирует <span id="infoModelName">выбранная модель</span>. В отличие от оригинала, оригиналы изображений и видео в целевую модель AllPrompt Studio не загружает.</li>
                   <li>API-ключи не нужны и не запрашиваются.</li>
                 </ul>
               </section>
@@ -703,7 +703,7 @@
         <div>
           <span class="eyebrow">СВОЙ ПРОФИЛЬ</span>
           <h2 id="customDialogTitle">Добавить целевую модель</h2>
-          <p>Задайте имя, тип и правила, по которым Gemma 4 будет собирать для неё промпты.</p>
+          <p>Задайте имя, тип и правила, по которым <span id="customDialogModelName">выбранная модель</span> будет собирать для неё промпты.</p>
         </div>
         <button class="icon-btn" id="customCloseBtn" type="button" aria-label="Закрыть">
           <svg><use href="#i-x"></use></svg>
@@ -731,7 +731,7 @@
         <label class="form-field form-field-full">
           <span>Правила письма для этой модели <b>обязательно</b></span>
           <textarea id="customGuide" rows="10" maxlength="8000" placeholder="Опишите, как модель любит промпты:&#10;— структура и длина описания;&#10;— синтаксис и параметры в конце;&#10;— как оформлять диалоги, звук и текст в кадре;&#10;— что важно сохранять при редактировании по референсу;"></textarea>
-          <small class="field-help">Gemma 4 будет следовать этим правилам как основной инструкции. Если целевая модель лучше понимает английский, пишите правила по-английски.</small>
+          <small class="field-help"><span id="customGuideModelName">выбранная модель</span> будет следовать этим правилам как основной инструкции. Если целевая модель лучше понимает английский, пишите правила по-английски.</small>
         </label>
         <label class="check-row check-row-box form-field-full" for="customSupportsNegative">
           <input id="customSupportsNegative" type="checkbox">
@@ -759,7 +759,7 @@
         <div>
           <span class="eyebrow">РАНДОМ</span>
           <h2 id="randomDialogTitle">Случайный промпт</h2>
-          <p id="randomDialogDesc">Введите одно или несколько слов — соберу случайную сцену, а Gemma напишет промпт под выбранную модель.</p>
+          <p id="randomDialogDesc">Введите одно или несколько слов — соберу случайную сцену, а выбранная модель напишет промпт.</p>
         </div>
         <button class="icon-btn" id="randomCloseBtn" type="button" aria-label="Закрыть">
           <svg><use href="#i-x"></use></svg>
@@ -833,11 +833,11 @@
       </div>
       <div class="help-step">
         <span>02</span>
-        <div><h3>Опишите идею простыми словами</h3><p>Не нужно помнить синтаксис. Напишите, что происходит, что важно сохранить, какие реплики или надписи должны быть точными. Для изображений можно нажать «Рандом» и получить случайную сцену из одного или нескольких слов. Gemma 4 превратит идею в структуру.</p></div>
+            <div><h3>Опишите идею простыми словами</h3><p>Не нужно помнить синтаксис. Напишите, что происходит, что важно сохранить, какие реплики или надписи должны быть точными. Для изображений можно нажать «Рандом» и получить случайную сцену из одного или нескольких слов. <span id="helpIdeaModelName">выбранная модель</span> превратит идею в структуру.</p></div>
       </div>
       <div class="help-step">
         <span>03</span>
-        <div><h3>Добавьте референсы, если они нужны</h3><p>Для режимов «Первый кадр», «Референсы» и «Редактировать» прикрепите изображения. В редактировании порядок референсов важен: у большинства моделей первый файл задаёт исходный кадр, а следующие несут одежду, объект или стиль. Gemma 4 посмотрит на них локально. В саму целевую модель файлы нужно загрузить отдельно — AllPrompt Studio пишет только текст промпта.</p></div>
+            <div><h3>Добавьте референсы, если они нужны</h3><p>Для режимов «Первый кадр», «Референсы» и «Редактировать» прикрепите изображения. В редактировании порядок референсов важен: у большинства моделей первый файл задаёт исходный кадр, а следующие несут одежду, объект или стиль. <span id="helpRefsModelName">выбранная модель</span> посмотрит на них локально. В саму целевую модель файлы нужно загрузить отдельно — AllPrompt Studio пишет только текст промпта.</p></div>
       </div>
       <div class="help-step">
         <span>04</span>
@@ -846,7 +846,7 @@
     </div>
     <div class="help-note">
       <svg><use href="#i-info"></use></svg>
-      <p><strong>Первый запуск Gemma 4 может занять несколько минут</strong> — Ollama загружает модель в память. Следующие ответы обычно быстрее. Прогресс виден в строке состояния над промптом.</p>
+          <p><strong>Первый запуск <span id="helpFirstRunModelName">выбранной модели</span> может занять несколько минут</strong> — Ollama загружает модель в память. Следующие ответы обычно быстрее. Прогресс виден в строке состояния над промптом.</p>
     </div>
     <div class="modal-foot">
       <span></span>

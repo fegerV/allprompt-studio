@@ -250,6 +250,6 @@
 
 ## Проверка
 
-- `npm test` — 37 тестов каталога, шаблонов, сборки запросов, negative prompt MOSS-Image, нормализации Ideogram, repair-правил, генератора случайных идей, перевода и согласованности версии с changelog.
-- `node --test --test-isolation=none tests/catalog.test.mjs tests/prompt-builder.test.mjs tests/random-ideas.test.mjs tests/translation.test.mjs tests/version.test.mjs` — та же проверка там, где среда запрещает дочерние процессы Node.
+- `npm test` — 40 тестов каталога, шаблонов, сборки запросов, negative prompt MOSS-Image, нормализации Ideogram, repair-правил, генератора случайных идей, подписи выбранной модели-промптографа, перевода и согласованности версии с changelog.
+- `node --test --test-isolation=none tests/catalog.test.mjs tests/prompt-builder.test.mjs tests/random-ideas.test.mjs tests/model-label.test.mjs tests/translation.test.mjs tests/version.test.mjs` — та же проверка там, где среда запрещает дочерние процессы Node.
 - Живые генерации новых профилей через Ollama в этой среде не выполнялись: на момент сборки GPU была занята другой генерацией. Проверены сборка запросов, каталог (25 целей, 14 с редактированием), поиск MOSS-Image, ограничения режимов FLUX.1 dev / FLUX.2 klein / MOSS-Image, negative prompt MOSS-Image, диалог «Рандом» и блок русского перевода — через подменённые ответы модели. После освобождения Ollama стоит прогнать по одному запросу на каждый новый профиль и вычитать результат.
