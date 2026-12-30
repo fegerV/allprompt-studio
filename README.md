@@ -6,6 +6,8 @@ AllPrompt **не генерирует изображения и видео**. О
 
 Репозиторий: [github.com/fegerV/allprompt-studio](https://github.com/fegerV/allprompt-studio)
 
+**Установка:** [подробная пошаговая инструкция](docs/INSTALL.md) · [быстрый старт](#установка)
+
 ![Студия AllPrompt: MiniMax H3 Image и шаблон «Чайная у маяка»](docs/screenshot-studio.png)
 
 <details>
@@ -56,40 +58,31 @@ AllPrompt **не генерирует изображения и видео**. О
 
 Всего в каталоге **23 цели**: 15 моделей изображений и 8 видео-моделей. Старые профили (Veo, Sora, Kling, Runway, Seedance, Midjourney, FLUX.2, GPT Image, Nano Banana, SDXL, Seedream и универсальные) сохранены.
 
-## Запуск
+## Установка
 
-Требования:
+Подробная инструкция со скриншотами, проверкой каждого шага, обновлением и решением проблем — в [docs/INSTALL.md](docs/INSTALL.md).
 
-1. **Node.js 20+** (проверено на 24.12.0). Установка зависимостей не нужна: у проекта нет npm-пакетов.
-2. **Ollama** запущена на `http://127.0.0.1:11434`.
-3. Модель загружена:
+Коротко для Windows:
+
+1. Установите [Node.js 20+](https://nodejs.org/en/download) и проверьте: `node -v`.
+2. Установите и запустите [Ollama для Windows](https://ollama.com/download/windows).
+3. Скачайте модель:
 
 ```powershell
 ollama pull gemma4:12b
 ```
 
-Запуск:
+4. Скачайте проект: **Code → Download ZIP** на [GitHub](https://github.com/fegerV/allprompt-studio) или `git clone https://github.com/fegerV/allprompt-studio.git`. Распакуйте, например, в `D:\AllPrompt`.
+5. Запустите `start.bat` или в PowerShell:
 
 ```powershell
 cd D:\AllPrompt
-.\start.bat
-```
-
-или вручную:
-
-```powershell
 node server.mjs
 ```
 
-Откроется `http://127.0.0.1:8787/`. Если порт занят, сервер возьмёт следующий свободный. Полезные флаги:
+6. Откройте `http://127.0.0.1:8787/` — обычно браузер открывается сам. Первый запрос может занять 1–2 минуты: Gemma загружается в память.
 
-```powershell
-node server.mjs --port 8790 --no-open
-node server.mjs --new
-node server.mjs --help
-```
-
-`--no-open` не открывает браузер, `--new` игнорирует уже запущенный экземпляр на этом порту. Если Ollama не запущена, интерфейс откроется, но генерация и список моделей будут недоступны — запустите Ollama и нажмите «Проверить» в настройках.
+`npm install` не нужен: у проекта нет npm-зависимостей. Ollama должна быть запущена; AllPrompt сам ничего не скачивает и не генерирует изображения или видео — он только пишет промпты.
 
 ## Как пользоваться
 
@@ -179,6 +172,7 @@ lib/templates.mjs       21 готовый сценарий
 public/                 интерфейс: HTML, CSS, JS, иконка
 public/random-ideas.js  локальный генератор случайных идей по словам
 tests/                  node:test
+docs/INSTALL.md         подробная пошаговая установка и решение проблем
 docs/SKILLS.md          использованные skills и официальные гайды
 start.bat               запуск двойным щелчком
 ```
